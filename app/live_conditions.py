@@ -16,7 +16,7 @@ def render_live_conditions():
         (live_temperature, live_irradiation, estimated_module_temperature)
     """
 
-    st.header("🌐 Live Solar Conditions")
+    st.header("Live Solar Conditions")
 
     # Default values
     live_temperature = None
@@ -44,21 +44,21 @@ def render_live_conditions():
         with col1:
 
             st.metric(
-                "🌡️ Live Ambient Temperature",
+                "Live Ambient Temperature",
                 f"{live_temperature:.1f} °C"
             )
 
         with col2:
 
             st.metric(
-                "☀️ Live Solar Irradiation",
+                "Live Solar Irradiation",
                 f"{live_irradiation:.1f} W/m²"
             )
 
         with col3:
 
             st.metric(
-                "🔥 Estimated Module Temperature",
+                "Estimated Module Temperature",
                 f"{estimated_module_temperature:.1f} °C"
             )
 
