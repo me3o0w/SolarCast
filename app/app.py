@@ -8,12 +8,13 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from auth import auth_session_needs_refresh, render_profile, render_sign_out, require_sign_in
-from config import REFRESH_INTERVAL
-from supabase_store import PREDICTION_TABLE, SupabaseStore
+from browser_history import browser_history_key
+from appearance import render_appearance_switch
+from config import LATITUDE, LONGITUDE, REFRESH_INTERVAL, WEATHER_LOCATION_NAME
 from weather_client import get_current_conditions
 from history import render_history
 from forecast import render_forecast
+from weather import render_weather
 from prediction_history import overview_hour, render_prediction_history, save_prediction
 import loading as loading_ui
 import styles as theme_ui
@@ -22,6 +23,7 @@ from model_info import render_model_info
 from terms import render_terms
 from about import render_about
 from model_loader import model
+from supabase_store import StoreError, configured_store
 
 # OneDrive can miss module-change notifications. Reload these stateless UI
 # modules on each Streamlit rerun so the scene, timing, and CSS stay in sync.
@@ -31,6 +33,23 @@ apply_styles = reload(theme_ui).apply_styles
 
 LOGO_PATH = Path(__file__).with_name("logo.png")
 LOGO_DATA = b64encode(LOGO_PATH.read_bytes()).decode("ascii")
+NAVIGATION_GROUPS = (
+    ("solar_sidebar_outlook", (
+        ("Overview", ":material/dashboard:"),
+        ("Next-day forecast", ":material/wb_sunny:"),
+        ("Weather", ":material/cloud:"),
+    )),
+    ("solar_sidebar_predictions", (
+        ("Prediction history", ":material/history:"),
+        ("Manual prediction", ":material/tune:"),
+        ("Power history", ":material/show_chart:"),
+        ("Model performance", ":material/analytics:"),
+    )),
+    ("solar_sidebar_information", (
+        ("Terms and Conditions", ":material/gavel:"),
+        ("About this", ":material/info:"),
+    )),
+)
 
 st.set_page_config(
     page_title="SolarCast",
@@ -38,13 +57,18 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="auto",
 )
-auth, auth_session = require_sign_in()
 apply_styles()
+browser_key = browser_history_key()
+try:
+    prediction_store = configured_store(browser_key=browser_key) if browser_key else None
+except StoreError as error:
+    st.warning(str(error))
+    prediction_store = None
 
 
 @st.cache_data(ttl=REFRESH_INTERVAL, show_spinner=False)
-def fetch_weather():
-    ambient, irradiation = get_current_conditions()
+def fetch_weather(latitude, longitude):
+    ambient, irradiation = get_current_conditions(latitude, longitude)
     return ambient, irradiation, datetime.now(timezone.utc)
 
 
@@ -71,22 +95,15 @@ def render_power_panel(now, output, status):
 
 def refresh_outlook():
     st.session_state.solar_refresh_requested = True
-    fetch_weather.clear()
-
-
-def account_predictions():
-    return SupabaseStore(
-        auth.project_url, auth.key, access_token=auth_session.access_token, account_table=PREDICTION_TABLE,
-    )
+    fetch_weather.clear(LATITUDE, LONGITUDE)
 
 
 @st.fragment(run_every=REFRESH_INTERVAL)
 def render_overview():
-    if auth_session_needs_refresh():
-        st.rerun()
     with st.container(key="overview_actions", horizontal=True, horizontal_alignment="right"):
         st.button("Refresh outlook", icon=":material/refresh:", key="refresh_weather", on_click=refresh_outlook)
     now = datetime.now()
+    location = (LATITUDE, LONGITUDE)
     conditions = None
     using_recent_weather = False
     show_refresh = st.session_state.pop("solar_refresh_requested", False)
@@ -97,12 +114,13 @@ def render_overview():
         SolarLoading(minimum_duration=12.0, enabled=show_intro and not show_refresh) as loading,
     ):
         try:
-            conditions = fetch_weather()
-            st.session_state.solar_last_weather = conditions
+            conditions = fetch_weather(*location)
+            st.session_state.solar_last_weather = (*conditions, *location)
         except (requests.RequestException, ValueError, KeyError, TypeError):
             recent = st.session_state.get("solar_last_weather")
-            if recent is not None and timedelta(0) <= datetime.now(timezone.utc) - recent[2] <= timedelta(minutes=15):
-                conditions = recent
+            if (recent is not None and recent[3:] == location and
+                    timedelta(0) <= datetime.now(timezone.utc) - recent[2] <= timedelta(minutes=15)):
+                conditions = recent[:3]
                 using_recent_weather = True
 
         if conditions is not None:
@@ -123,29 +141,29 @@ def render_overview():
             loading.update(3)
     if conditions is None:
         render_power_panel(now, "—", "Waiting for current weather")
-        st.warning("Current weather is unavailable. Try again or use Manual prediction.")
+        st.warning(f"Current weather is unavailable for {WEATHER_LOCATION_NAME}. Try again or use Manual prediction.")
         st.button("Retry weather", icon=":material/refresh:", key="retry_weather", on_click=refresh_outlook)
         return
     if power < 300:
-        status = "Low generation"
+        status = "Low Generation"
     elif power < 700:
-        status = "Moderate generation"
+        status = "Moderate Generation"
     else:
-        status = "High generation"
+        status = "High Generation"
 
     readings = (
-        ("Ambient temperature", f"{ambient:.1f} °C"),
-        ("Solar irradiance", f"{irradiation:.1f} W/m²"),
-        ("Estimated module temperature", f"{module:.1f} °C"),
+        ("Ambient Temperature", f"{ambient:.1f} °C"),
+        ("Solar Irradiance", f"{irradiation:.1f} W/m²"),
+        ("Estimated Module Temperature", f"{module:.1f} °C"),
     )
     render_power_panel(now, f"{power:,.2f}", status)
     hour = overview_hour(conditions[2])
-    if not using_recent_weather and st.session_state.get("solar_saved_overview_hour") != hour:
+    if not using_recent_weather and st.session_state.get("solar_session_overview_hour") != hour:
         if save_prediction(
-            account_predictions(), source="Overview", predicted_for=now.astimezone(), power=power,
+            prediction_store, source="Overview", predicted_for=now.astimezone(), power=power,
             sunlight=irradiation, ambient=ambient, module=module, weather_fetched_at=conditions[2],
         ):
-            st.session_state.solar_saved_overview_hour = hour
+            st.session_state.solar_session_overview_hour = hour
     retrieved = conditions[2].astimezone(timezone(timedelta(hours=8)))
     if using_recent_weather:
         st.warning(f"Weather refresh failed. Showing readings retrieved at {retrieved:%I:%M %p}. "
@@ -156,7 +174,7 @@ def render_overview():
         '<circle cx="11" cy="10" r="5"/>'
         '<path d="M11 1v2M11 17v2M2 10h2M18 10h2M4.6 3.6 6 5m10 10 1.4 1.4M4.6 16.4 6 15M16 5l1.4-1.4"/>'
         '<path d="M11 27h13a6 6 0 0 0 .3-12 8 8 0 0 0-15.1 1.6A5.3 5.3 0 0 0 11 27Z" '
-        'fill="#141f2e" stroke="#d3dfeb"/></svg>'
+        'class="sc-weather-cloud"/></svg>'
     )
     rows = "".join(
         f'<div class="sc-reading{css_class}"><span>{escape(label)}</span>'
@@ -166,7 +184,7 @@ def render_overview():
     )
     st.markdown(
         f'<div class="sc-readings">{rows}</div>'
-        f'<p class="sc-source">Weather: Open-Meteo · Cagayan de Oro · '
+        f'<p class="sc-source">Weather: Open-Meteo · {escape(WEATHER_LOCATION_NAME)} · '
         f'Checked {retrieved:%I:%M %p} PHT · Estimated power and module temperature</p>',
         unsafe_allow_html=True,
     )
@@ -175,62 +193,59 @@ def render_overview():
         st.dataframe(features, hide_index=True)
 
 
+def select_page(label):
+    st.session_state.solar_page = label
+    st.session_state.solar_navigation_loading = label
+
+
+def toggle_sidebar_density():
+    st.session_state.solar_sidebar_compact = not st.session_state.get("solar_sidebar_compact", False)
+
+
+page = st.session_state.get("solar_page", "Overview")
+if page == "Forecast history":
+    page = "Prediction history"
+if page not in {label for _, links in NAVIGATION_GROUPS for label, _ in links}:
+    page = "Overview"
+st.session_state.solar_page = page
+compact = st.session_state.get("solar_sidebar_compact", False)
+
 with st.sidebar, st.container(key="solar_sidebar_layout"):
-    st.markdown(
-        '<div class="sc-brand">'
-        f'<img src="data:image/png;base64,{LOGO_DATA}" alt="SolarCast logo" '
-        'width="54" height="54" style="flex:0 0 54px;object-fit:contain;">'
-        '<div class="sc-wordmark">Solar<span>Cast</span>'
-        '<small>Solar power monitoring</small></div></div>',
-        unsafe_allow_html=True,
-    )
-    navigation = (
-        ("Overview", ":material/dashboard:"),
-        ("Next-day forecast", ":material/wb_sunny:"),
-        ("Prediction history", ":material/history:"),
-        ("Manual prediction", ":material/tune:"),
-        ("My Profile", ":material/person:"),
-    )
-    footer_navigation = (
-        ("Power history", ":material/show_chart:"),
-        ("Model performance", ":material/analytics:"),
-        ("Terms and Conditions", ":material/gavel:"),
-        ("About this", ":material/info:"),
-    )
-    if "solar_page" not in st.session_state:
-        st.session_state.solar_page = "Overview"
-    elif st.session_state.solar_page == "Forecast history":
-        st.session_state.solar_page = "Prediction history"
-
-    def select_page(label):
-        st.session_state.solar_page = label
-        st.session_state.solar_navigation_loading = label
-
-    page = st.session_state.solar_page
-    for label, icon in navigation:
+    with st.container(
+        key="solar_sidebar_brand", horizontal=True, wrap=False,
+        horizontal_alignment="distribute", vertical_alignment="center",
+    ):
+        compact_class = " sc-brand-compact" if compact else ""
+        st.html(
+            f'<div class="sc-brand{compact_class}">'
+            f'<img src="data:image/png;base64,{LOGO_DATA}" alt="SolarCast" width="40" height="40">'
+            '<div class="sc-wordmark" aria-hidden="true">Solar<span>Cast</span></div></div>',
+            width="content",
+        )
+        density_label = "Expand sidebar" if compact else "Compact sidebar"
         st.button(
-            label,
-            key=f"solar_nav_{label}",
-            icon=icon,
-            type="primary" if page == label else "secondary",
-            use_container_width=True,
-            on_click=select_page,
-            args=(label,),
+            density_label,
+            key="solar_sidebar_density",
+            icon=":material/keyboard_double_arrow_right:" if compact else ":material/keyboard_double_arrow_left:",
+            help=density_label,
+            on_click=toggle_sidebar_density,
         )
 
-    with st.container(key="solar_sidebar_footer", horizontal=True, wrap=False, gap="small"):
-        for label, icon in footer_navigation:
-            st.button(
-                label,
-                key=f"solar_nav_{label}",
-                icon=icon,
-                help=label,
-                type="primary" if page == label else "secondary",
-                width="stretch",
-                on_click=select_page,
-                args=(label,),
-            )
-    render_sign_out(auth, auth_session)
+    for group, links in NAVIGATION_GROUPS:
+        with st.container(key=group):
+            for label, icon in links:
+                st.button(
+                    label,
+                    key=f"solar_nav_{label}",
+                    icon=icon,
+                    help=label if compact else None,
+                    type="primary" if page == label else "secondary",
+                    width="stretch",
+                    on_click=select_page,
+                    args=(label,),
+                )
+    with st.container(key="solar_sidebar_appearance"):
+        render_appearance_switch()
 
 pending_page = st.session_state.pop("solar_navigation_loading", None)
 with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page == page):
@@ -238,12 +253,12 @@ with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page 
         render_overview()
     elif page == "Next-day forecast":
         render_forecast()
+    elif page == "Weather":
+        render_weather()
     elif page == "Prediction history":
-        render_prediction_history(account_predictions())
+        render_prediction_history(prediction_store)
     elif page == "Manual prediction":
-        render_manual_prediction(account_predictions())
-    elif page == "My Profile":
-        render_profile(auth, auth_session)
+        render_manual_prediction(prediction_store)
     elif page == "Power history":
         render_history()
     elif page == "Model performance":

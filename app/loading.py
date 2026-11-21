@@ -22,7 +22,9 @@ SUN_RAYS = "".join(f'<i style="--ray-angle:{angle}deg"></i>' for angle in range(
 PAGE_LOADERS = {
     "Overview": ("overview", "▦", "Preparing your solar generation outlook"),
     "Forgot password": ("recovery", "◇", "Opening password recovery"),
+    "Sign in": ("sign-in", "◇", "Returning to sign in"),
     "Next-day forecast": ("sunrise", "☀", "Preparing tomorrow’s solar outlook"),
+    "Weather": ("weather", "☁", "Checking the seven-day forecast"),
     "Prediction history": ("archive", "◷", "Opening your saved predictions"),
     "Manual prediction": ("tuning", "⌘", "Preparing your prediction workspace"),
     "My Profile": ("profile", "◉", "Opening your profile"),

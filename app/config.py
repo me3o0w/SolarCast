@@ -37,13 +37,8 @@ PLANT1_PATH = os.path.join(
 # LIVE WEATHER API
 # =========================================================
 
-LATITUDE = 8.4542
-LONGITUDE = 124.6319
-
-API_URL = (
-    "https://api.open-meteo.com/v1/forecast"
-    f"?latitude={LATITUDE}"
-    f"&longitude={LONGITUDE}"
-    "&current=temperature_2m,shortwave_radiation"
-    "&timezone=auto"
-)
+WEATHER_LOCATION_NAME = "Cabadbaran City"
+# Open-Meteo geocoding point for Cabadbaran, Agusan del Norte.
+LATITUDE = 9.12261
+LONGITUDE = 125.53549
+FORECAST_API_URL = "https://api.open-meteo.com/v1/forecast"

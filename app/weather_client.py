@@ -4,7 +4,7 @@ import math
 
 import requests
 
-from config import API_URL
+from config import FORECAST_API_URL, LATITUDE, LONGITUDE
 
 
 def get_weather_json(url, params=None):
@@ -26,8 +26,16 @@ def get_weather_json(url, params=None):
                 raise
 
 
-def get_current_conditions():
-    current = get_weather_json(API_URL)["current"]
+def get_current_conditions(latitude=LATITUDE, longitude=LONGITUDE):
+    current = get_weather_json(
+        FORECAST_API_URL,
+        params={
+            "latitude": latitude,
+            "longitude": longitude,
+            "current": "temperature_2m,shortwave_radiation",
+            "timezone": "Asia/Manila",
+        },
+    )["current"]
     temperature = current["temperature_2m"]
     radiation = current["shortwave_radiation"]
     if (isinstance(temperature, bool) or isinstance(radiation, bool) or

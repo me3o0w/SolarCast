@@ -4,7 +4,6 @@ from pathlib import Path
 import importlib
 from datetime import datetime, timedelta, timezone
 import sys
-from time import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -33,21 +32,21 @@ class RefreshTests(unittest.TestCase):
             loading = importlib.import_module("loading")
             with patch.object(loading, "sleep") as sleep, patch(
                 "importlib.reload", side_effect=lambda module: module
-            ), patch("auth.configured_auth", return_value=SimpleNamespace(
-                project_url="https://example.supabase.co", key="sb_publishable_test",
-            )), patch("prediction_history.save_prediction", return_value=True) as save, patch(
+            ), patch("browser_history.browser_history_key", return_value=None), patch(
+                "prediction_history.save_prediction", return_value=True
+            ) as save, patch(
                 "prediction_history.overview_hour", return_value=datetime(2026, 11, 19, tzinfo=timezone.utc)
             ) as hour:
                 self.check_refresh_buttons(get, sleep, save, hour)
 
     def check_refresh_buttons(self, get, sleep, save, hour):
+            from config import LATITUDE, LONGITUDE
+
             st.cache_data.clear()
-            app = AppTest.from_file(str(APP_DIR / "app.py"))
-            app.session_state["solar_auth_session"] = SimpleNamespace(
-                email="test@example.com", expires_at=time() + 3600, access_token="user-token",
-            )
-            app.run()
+            app = AppTest.from_file(str(APP_DIR / "app.py")).run()
             self.assertEqual(len(app.exception), 0)
+            self.assertTrue(app.sidebar.button(key="solar_nav_Overview"))
+            self.assertNotIn("Sign out", [button.label for button in app.sidebar.button])
             self.assertTrue(sleep.called, "Opening the app should play the intro")
             self.assertEqual(get.call_count, 1)
             self.assertEqual(save.call_count, 1)
@@ -77,7 +76,9 @@ class RefreshTests(unittest.TestCase):
 
             # Expired readings must not masquerade as current weather.
             sleep.reset_mock()
-            app.session_state["solar_last_weather"] = (30., 600., datetime.now(timezone.utc) - timedelta(minutes=16))
+            app.session_state["solar_last_weather"] = (
+                30., 600., datetime.now(timezone.utc) - timedelta(minutes=16), LATITUDE, LONGITUDE,
+            )
             app.button(key="refresh_weather").click().run()
             self.assertEqual(len(app.exception), 0)
             self.assertIn("Current weather is unavailable", app.warning[0].value)
@@ -102,6 +103,13 @@ class RefreshTests(unittest.TestCase):
                 sleep.assert_called_once()
                 self.assertLessEqual(sleep.call_args.args[0], 1.2)
                 self.assertEqual(get.call_count, 6)
+
+            # A recent fallback from the previous city cannot be shown as local weather.
+            get.side_effect = requests.RequestException("Weather unavailable")
+            app.session_state["solar_last_weather"] = (30., 600., datetime.now(timezone.utc), 8.4542, 124.6319)
+            app.button(key="refresh_weather").click().run()
+            self.assertEqual(len(app.exception), 0)
+            self.assertIn("unavailable for Cabadbaran City", app.warning[0].value)
 
             st.cache_data.clear()
 

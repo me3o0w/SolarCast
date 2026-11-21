@@ -31,4 +31,4 @@ def render_history():
         return
 
     st.caption("Recorded AC power · Hourly averages")
-    st.line_chart(hourly, height=340, color="#ffb95e")
+    st.line_chart(hourly, height=340)

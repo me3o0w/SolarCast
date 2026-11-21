@@ -3,10 +3,12 @@
 from base64 import urlsafe_b64encode
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from hashlib import sha256
 import hmac
 import logging
 import os
 import re
+from secrets import token_urlsafe
 from time import time
 import tomllib
 from urllib.parse import urlsplit
@@ -25,7 +27,6 @@ RECOVERY_EMAIL_KEY = "solar_password_recovery_email"
 RECOVERY_UNCONFIRMED_KEY = "solar_password_recovery_unconfirmed"
 RECOVERY_QUERY = "solar_recovery"
 INVALID_RECOVERY_LINK = "This reset link is invalid, expired, or already used. Request a new one."
-RECOVERY_CODES_UNAVAILABLE = "Password reset codes are unavailable until the email service is configured."
 RECOVERY_LOADER = "Forgot password"
 logger = logging.getLogger(__name__)
 
@@ -130,18 +131,28 @@ class SupabaseAuth:
         return self._session("password", {"email": email, "password": password})
 
     def request_password_reset(self, email):
-        if not self.recovery_codes_enabled:
-            raise AuthError(RECOVERY_CODES_UNAVAILABLE)
+        state = token_urlsafe(32)
+        verifier = _recovery_verifier(state)
+        challenge = urlsafe_b64encode(sha256(verifier.encode("ascii")).digest()).decode("ascii").rstrip("=")
+        redirect = urlsplit(self.redirect_url)
+        callback = redirect._replace(path=redirect.path or "/", query=f"{RECOVERY_QUERY}={state}").geturl()
         try:
             response = self._request(
-                requests.post, "recover", payload={"email": email}, timeout=(5, 30),
+                requests.post, "recover", params={"redirect_to": callback}, timeout=(5, 30),
+                payload={"email": email, "code_challenge": challenge, "code_challenge_method": "s256"},
             )
         except AuthReadTimeout:
-            # Supabase may have already sent the email, so leave code entry available.
+            # Supabase may have already sent the email.
             return False
-        # Keep the reply the same for all addresses, including mail delivery failures.
-        if response.status_code >= 500:
-            logger.warning("Supabase password recovery returned HTTP %d", response.status_code)
+        if response.status_code != 200:
+            # Some rejections only occur for registered addresses. Log them without
+            # exposing the address or changing the public response for those users.
+            code = response.headers.get("x-sb-error-code") or "unknown"
+            if not re.fullmatch(r"[a-z_]{1,64}", code):
+                code = "unknown"
+            logger.warning("Supabase password recovery returned HTTP %d (%s)", response.status_code, code)
+            if code == "over_request_rate_limit":
+                raise AuthError("Too many requests. Wait a moment and try again.")
         return True
 
     def exchange_recovery_code(self, state, code):
@@ -173,6 +184,14 @@ class SupabaseAuth:
         )
         if response.status_code == 429:
             raise AuthError("Too many sign-up attempts. Wait a moment and try again.")
+        if response.status_code >= 500:
+            logger.warning("Supabase Auth signup returned HTTP %d", response.status_code)
+            data = {}
+            with suppress(AuthError):
+                data = _auth_response_data(response)
+            if data.get("msg") == "Error sending confirmation email":
+                raise AuthError("SolarCast couldn't send the confirmation email. Please try signing up later.")
+            raise AuthError("Sign-up is temporarily unavailable. Please try again later.")
 
         data = _auth_response_data(response)
         if not 200 <= response.status_code < 300:
@@ -256,7 +275,7 @@ class SupabaseAuth:
         if response.status_code == 429:
             raise AuthError("Too many requests. Wait a moment and try again.")
         if current_password is None and response.status_code in (401, 403):
-            raise AuthError("Your password reset session is no longer valid. Request a new code.")
+            raise AuthError("Your password reset session is no longer valid. Request a new reset email.")
         data = _auth_response_data(response)
         code = data.get("error_code") or data.get("code")
         messages = {
@@ -311,52 +330,70 @@ def auth_session_needs_refresh():
     return session is not None and session.expires_at <= time()
 
 
+def _render_back_to_sign_in(auth, recovery=None):
+    if not st.button("Back to sign in", key="solar_cancel_password_reset", type="tertiary"):
+        return
+    with loading_ui.PageLoading("Sign in"):
+        st.session_state.pop(RECOVERY_SESSION_KEY, None)
+        st.session_state.pop(RECOVERY_EMAIL_KEY, None)
+        st.session_state.pop(RECOVERY_UNCONFIRMED_KEY, None)
+        st.query_params.pop("forgot_password", None)
+        if recovery is not None:
+            with suppress(AuthError):
+                auth.sign_out(recovery)
+    st.rerun()
+
+
 def _render_reset_request(auth):
     st.subheader("Forgot password?")
     email = st.session_state.get(RECOVERY_EMAIL_KEY)
-    if email is None and not auth.recovery_codes_enabled:
-        st.warning(RECOVERY_CODES_UNAVAILABLE)
-    elif email is None:
-        with st.form("solar_request_password_reset", clear_on_submit=True, border=False):
-            address = st.text_input("Account email", autocomplete="email").strip()
-            submitted = st.form_submit_button("Send code", type="primary", width="stretch")
-        if submitted:
-            if not re.fullmatch(r"[^@\s]+@[^@\s]+", address):
-                st.error("Enter a valid email address.")
-            else:
-                try:
-                    with loading_ui.PageLoading(RECOVERY_LOADER, message="Requesting a reset code"):
-                        responded = auth.request_password_reset(address)
-                    st.session_state[RECOVERY_UNCONFIRMED_KEY] = not responded
-                    st.session_state[RECOVERY_EMAIL_KEY] = address
-                    st.rerun()
-                except AuthError as error:
-                    st.error(str(error))
-    else:
-        _render_recovery_code(auth, email)
-    st.html('<a class="sc-auth-link" href="?">Back to sign in</a>')
+    if email is not None:
+        _render_recovery_inbox(auth, email)
+        _render_back_to_sign_in(auth)
+        return
+    with st.form("solar_request_password_reset", clear_on_submit=True, border=False):
+        address = st.text_input("Account email", autocomplete="email").strip()
+        submitted = st.form_submit_button("Send reset link", type="primary", width="stretch")
+    _render_back_to_sign_in(auth)
+    if not submitted:
+        return
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+", address):
+        st.error("Enter a valid email address.")
+        return
+    try:
+        _send_recovery_email(auth, address)
+    except AuthError as error:
+        st.error(str(error))
+        return
+    st.session_state[RECOVERY_EMAIL_KEY] = address
+    st.rerun()
 
 
-def _render_recovery_code(auth, email):
+def _send_recovery_email(auth, email):
+    with loading_ui.PageLoading(RECOVERY_LOADER, message="Requesting a reset email"):
+        responded = auth.request_password_reset(email)
+    st.session_state[RECOVERY_UNCONFIRMED_KEY] = not responded
+
+
+def _render_recovery_inbox(auth, email):
     st.text(email)
-    st.info(
-        "If an account exists for this address, you'll receive a reset code. Check your inbox and spam folder."
-    )
-    with st.form("solar_verify_password_reset", clear_on_submit=True, border=False):
-        code = st.text_input("Reset code", autocomplete="one-time-code", max_chars=10).strip()
-        submitted = st.form_submit_button("Verify code", type="primary", width="stretch")
+    st.info("If an account exists for this address, check your inbox and spam folder for the reset email.")
+    submitted = False
+    if auth.recovery_codes_enabled:
+        st.caption("Open the reset link or enter the one-time code from the email.")
+        with st.form("solar_verify_password_reset", clear_on_submit=True, border=False):
+            code = st.text_input("Reset code", autocomplete="one-time-code", max_chars=10).strip()
+            submitted = st.form_submit_button("Verify code", type="primary", width="stretch")
     with st.container(horizontal=True, gap="small"):
-        resend = st.button("Resend code", key="solar_resend_reset_code", disabled=not auth.recovery_codes_enabled)
+        resend = st.button("Resend reset email", key="solar_resend_reset_code")
         if st.button("Use a different email", key="solar_change_reset_email"):
             st.session_state.pop(RECOVERY_EMAIL_KEY, None)
             st.session_state.pop(RECOVERY_UNCONFIRMED_KEY, None)
             st.rerun()
     try:
         if resend:
-            with loading_ui.PageLoading(RECOVERY_LOADER, message="Requesting a reset code"):
-                responded = auth.request_password_reset(email)
-            st.session_state[RECOVERY_UNCONFIRMED_KEY] = not responded
-            if responded:
+            _send_recovery_email(auth, email)
+            if not st.session_state[RECOVERY_UNCONFIRMED_KEY]:
                 st.caption("Check your inbox for the latest reset email.")
         elif submitted:
             if not re.fullmatch(r"[0-9]{6,10}", code):
@@ -370,7 +407,7 @@ def _render_recovery_code(auth, email):
     except AuthError as error:
         st.error(str(error))
     if st.session_state.get(RECOVERY_UNCONFIRMED_KEY):
-        st.warning("Supabase took too long to respond. If an email arrives, use it before requesting another code.")
+        st.warning("The email service took too long to respond. Check your inbox before requesting another reset email.")
 
 
 def _render_auth_form(auth):
@@ -441,6 +478,9 @@ def _accept_recovery_link(auth):
         st.session_state[RECOVERY_SESSION_KEY] = auth.exchange_recovery_code(state, code)
     except AuthError as error:
         return str(error)
+    st.session_state.pop(RECOVERY_EMAIL_KEY, None)
+    st.session_state.pop(RECOVERY_UNCONFIRMED_KEY, None)
+    query.pop("forgot_password", None)
     return None
 
 
@@ -451,11 +491,7 @@ def _render_password_reset(auth, recovery):
         new = st.text_input("New password", type="password", autocomplete="new-password")
         confirm = st.text_input("Confirm new password", type="password", autocomplete="new-password")
         submitted = st.form_submit_button("Reset password", type="primary", width="stretch")
-    if st.button("Back to sign in", key="solar_cancel_password_reset"):
-        st.session_state.pop(RECOVERY_SESSION_KEY, None)
-        with suppress(AuthError):
-            auth.sign_out(recovery)
-        st.rerun()
+    _render_back_to_sign_in(auth, recovery)
     if not submitted:
         return
     if not new or new != confirm:
@@ -488,7 +524,7 @@ def require_sign_in():
     if recovery is not None and recovery.expires_at <= time():
         st.session_state.pop(RECOVERY_SESSION_KEY, None)
         recovery = None
-        recovery_notice = "Your password reset session expired. Request a new code."
+        recovery_notice = "Your password reset session expired. Request a new reset email."
     session_ended = False
     session = st.session_state.get(SESSION_KEY)
     if recovery is None and auth_session_needs_refresh():

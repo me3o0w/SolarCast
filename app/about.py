@@ -22,7 +22,7 @@ def render_about():
     with history_column, st.container(border=True):
         st.subheader("Review and compare")
         st.markdown(
-            "- Compare predictions saved to your account.\n"
+            "- Compare saved predictions in Prediction history.\n"
             "- Review recorded power history.\n"
             "- Check model performance and download next-day forecasts."
         )

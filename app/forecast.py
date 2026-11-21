@@ -7,7 +7,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from config import LATITUDE, LONGITUDE
+from config import FORECAST_API_URL, LATITUDE, LONGITUDE, WEATHER_LOCATION_NAME
 from loading import PageLoading
 from model_loader import model, module_temp_model
 from weather_client import get_weather_json
@@ -21,7 +21,7 @@ FEATURES = ["IRRADIATION", "AMBIENT_TEMPERATURE", "MODULE_TEMPERATURE",
 @st.cache_data(ttl=1800, show_spinner=False)
 def fetch_forecast(day, latitude, longitude):
     payload = get_weather_json(
-        "https://api.open-meteo.com/v1/forecast",
+        FORECAST_API_URL,
         params={"latitude": latitude, "longitude": longitude,
                 "hourly": "temperature_2m,shortwave_radiation",
                 "temperature_unit": "celsius", "timezone": "Asia/Manila",
@@ -76,7 +76,7 @@ def predict_forecast(payload, day, power_model, temperature_model, power_unit="k
 def render_forecast():
     day = datetime.now(LOCAL_TIME).date() + timedelta(days=1)
     st.title("Next-day forecast")
-    st.caption(f"{day:%A, %d %B %Y}")
+    st.caption(f"{WEATHER_LOCATION_NAME} · {day:%A, %d %B %Y}")
     with st.container(border=True):
         st.subheader("Forecast settings")
         settings, refresh = st.columns([3, 1], vertical_alignment="bottom")

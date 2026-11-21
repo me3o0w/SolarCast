@@ -1,9 +1,9 @@
 # SolarCast database
 
-SolarCast saves completed live Overview and manual predictions to the signed-in
-account in Supabase. **Prediction history** shows those results and lets you
-compare their estimated AC power. Next-day forecasts are available on screen and
-as CSV downloads.
+SolarCast opens directly to the dashboard. **Prediction history** compares live
+Overview and manual predictions saved in Supabase for the current browser.
+History is available after a refresh while the browser retains the site's data.
+Next-day forecasts are available on screen and as CSV downloads.
 
 ## Connect a project
 
@@ -17,9 +17,9 @@ and its migrations have been applied.
 1. Create a Supabase project at https://supabase.com/dashboard, or connect the
    Supabase integration in Codex so the project and schema can be provisioned there.
 2. Apply the SQL files in `supabase/migrations/` in filename order in the project's SQL editor.
-3. Configure sign-in and sign-up below, then restart Streamlit.
-4. Sign in, run **Manual prediction**, and open **Prediction history** to verify
-   that the result appears in your account.
+3. Configure the server key for guest prediction storage and archive maintenance.
+   SolarCast can keep predictions for the current session if storage is unavailable
+   in the browser or the database connection has yet to be configured.
 
 ## Shared archive maintenance
 
@@ -35,7 +35,9 @@ key. Set `secret_key` in the gitignored `.streamlit/secrets.toml` file or set
 `migrate-local` copies SQLite snapshots into the shared archive, skips duplicate
 snapshots on reruns, and preserves the original SQLite records.
 
-## Set up sign-in and sign-up
+## Previous account setup
+
+These settings document the earlier account-based app.
 
 1. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml`. Set `url`
    to the project's HTTPS URL and `publishable_key` to the project's
@@ -60,29 +62,39 @@ directly and try signing in. Supabase may have confirmed your email before
 redirecting your browser. New confirmation emails use the redirect configured
 when they are sent.
 
-**Forgot password?** accepts a one-time code from the Supabase recovery email.
-Enable custom SMTP in Supabase and edit **Authentication → Emails → Reset password**
-to use the subject **Your SolarCast password reset code** and this body:
+### Password reset emails
 
-```html
-<h2>Reset your SolarCast password</h2>
-<p>Enter this one-time code in SolarCast:</p>
-<p><strong>{{ .Token }}</strong></p>
-<p>If you did not request a password reset, you can ignore this email.</p>
-```
+1. Configure [custom SMTP in Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+   to send reset emails to users outside the Supabase organization. Check the
+   Auth logs and the SMTP provider's delivery logs if messages fail to arrive.
+2. In **Authentication → Emails → Reset password**, use the default template
+   or include `<a href="{{ .ConfirmationURL }}">Reset password</a>` in a custom
+   template. If the template also contains `{{ .Token }}`, set
+   `password_recovery_codes_enabled = true` under `[supabase]` to show the
+   optional code entry field.
+3. Set the Supabase **Site URL** to SolarCast's URL, or allow the callback
+   under **Redirect URLs**. The redirect needs to allow the `solar_recovery`
+   query parameter. For example, add `http://localhost:8501/?solar_recovery=*`
+   when running locally against a project whose Site URL points elsewhere.
+   For a hosted deployment, use its configured `auth_redirect_url` in place
+   of the local URL. Disable link tracking at the SMTP provider so it leaves
+   the one-time link intact.
+4. Open **Forgot password?**, submit the email used for your SolarCast account,
+   and follow the reset link to choose a new password.
 
-Save the template, then set `password_recovery_codes_enabled = true` under
-`[supabase]` in SolarCast's secrets. The app keeps recovery email requests
-disabled until this setting is enabled.
+Set the same private `STREAMLIT_SERVER_COOKIE_SECRET` on all hosted instances
+to keep reset links usable across worker changes and restarts.
 
 ## Data and access
 
 `public.solarcast_account_predictions` stores each account's results, model
 inputs, and prediction and save times. Supabase assigns ownership from the active
 session. Row Level Security lets accounts read and insert only their own rows.
-Overview saves the first result from fresh weather each hour per account while
-Overview is open. Manual results save on submission. Times are displayed in
-Asia/Manila.
+`public.solarcast_guest_predictions` holds new dashboard results. The application
+server reads and inserts rows using a key derived from a randomly generated token
+in the visitor's browser. Overview saves the first result from fresh weather each
+hour per browser, and Manual prediction saves on submission. Times are displayed
+in Asia/Manila.
 
 Previously saved next-day forecasts remain in their existing Supabase tables
 and local SQLite archive.

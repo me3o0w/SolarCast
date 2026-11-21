@@ -117,6 +117,21 @@ class SupabaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not found"):
                 forecast_store.load_forecast(900)
 
+    def test_guest_history_reads_and_writes_only_its_browser_key(self):
+        key = "a" * 64
+        store = supabase_store.SupabaseStore("https://example.supabase.co", "sb_secret_test", browser_key=key)
+        with patch("supabase_store.requests.request", side_effect=[
+            self.response([{"id": 7}], 201), self.response([{"id": 7}]), self.response([]),
+        ]) as request:
+            store.save_prediction({"snapshot_key": "overview:test", "browser_key": "b" * 64})
+            self.assertEqual(store.list(columns=("id",), order="saved_at.desc,id.desc"), [{"id": 7}])
+        inserted, *reads = request.call_args_list
+        self.assertTrue(inserted.args[1].endswith("/solarcast_guest_predictions"))
+        self.assertEqual(inserted.kwargs["json"]["browser_key"], key)
+        self.assertEqual(inserted.kwargs["params"]["on_conflict"], "browser_key,snapshot_key")
+        for read in reads:
+            self.assertEqual(read.kwargs["params"]["browser_key"], f"eq.{key}")
+
     def test_bad_configuration_is_rejected_without_local_fallback(self):
         with patch.object(supabase_store, "SECRETS_PATH", Path(self.temp.name) / "missing.toml"), patch.dict(
             "os.environ", {}, clear=True

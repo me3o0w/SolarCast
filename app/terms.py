@@ -31,8 +31,8 @@ def render_terms():
 
         st.subheader("4. Saved predictions and downloads")
         st.write(
-            "SolarCast saves live Overview and manual prediction results to your account "
-            "when storage is available. Saved records include prediction times, weather "
+            "SolarCast saves live Overview and manual predictions for this browser when storage is available. "
+            "Saved records include prediction times, weather "
             "inputs, and estimated power. You can download next-day forecasts."
         )
 

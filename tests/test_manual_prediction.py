@@ -64,7 +64,32 @@ class ManualPredictionTests(unittest.TestCase):
             self.assertEqual(save.call_args.kwargs["source"], "Manual prediction")
             self.assertEqual(save.call_args.kwargs["predicted_for"].isoformat(), "2024-01-15T12:00:00+08:00")
             self.assertEqual(save.call_args.kwargs["power"], 500.)
-            self.assertIn("Saved to your account.", [caption.value for caption in app.caption])
+            self.assertIn("Saved to Prediction history.", [caption.value for caption in app.caption])
+
+    def test_guest_predictions_are_available_only_in_their_session(self):
+        entry_point = Path(manual_pred.__file__).with_name("app.py")
+        with patch("loading.sleep"), patch("importlib.reload", side_effect=lambda module: module), patch(
+            "browser_history.browser_history_key", return_value=None,
+        ), patch(
+            "supabase_store.requests.request"
+        ) as request:
+            app = AppTest.from_file(str(entry_point))
+            app.session_state["solar_page"] = "Manual prediction"
+            app.run()
+            app.button(key="manual_prediction_button").click().run()
+            self.assertFalse(app.exception)
+            self.assertIn("Saved for this session.", [caption.value for caption in app.caption])
+
+            app.sidebar.button(key="solar_nav_Prediction history").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.dataframe[0].value["Predicted AC power"].tolist(), [500.0])
+
+            other_session = AppTest.from_file(str(entry_point))
+            other_session.session_state["solar_page"] = "Prediction history"
+            other_session.run()
+            self.assertFalse(other_session.exception)
+            self.assertIn("No saved predictions yet", other_session.info[0].value)
+            request.assert_not_called()
 
     def test_negative_and_invalid_model_outputs(self):
         for output in (-10., float("nan")):

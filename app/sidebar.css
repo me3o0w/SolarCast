@@ -1,0 +1,246 @@
+[data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) {
+    --sc-sidebar-width: 248px;
+    --sc-sidebar-bg: light-dark(#fbfcff, #111e33);
+    --sc-sidebar-text: light-dark(#283d56, #d8e3f2);
+    --sc-sidebar-border: light-dark(#dce3ee, #2a3b56);
+    --sc-sidebar-hover: light-dark(#edf2f8, #1c2c45);
+    --sc-sidebar-selected: light-dark(#fff0d9, #342c29);
+    --sc-sidebar-accent: light-dark(#875006, #ffcc86);
+    --sc-sidebar-focus: light-dark(#225da2, #93c6ff);
+    background: transparent;
+    border: 0;
+}
+
+[data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarContent"] {
+    box-sizing: border-box;
+    width: calc(100% - 12px);
+    height: calc(100dvh - 24px);
+    margin: 12px 0 12px 12px;
+    padding: 0;
+    overflow-y: auto;
+    border: 1px solid var(--sc-sidebar-border);
+    border-radius: 21px;
+    background: var(--sc-sidebar-bg);
+    scrollbar-width: thin;
+    scrollbar-gutter: auto;
+}
+
+[data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarUserContent"] {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    padding: 16px 13px;
+}
+
+.st-key-solar_sidebar_layout {
+    min-height: calc(100dvh - 58px);
+    gap: 9px !important;
+}
+
+.st-key-solar_sidebar_layout [data-testid="stVerticalBlock"] {
+    gap: 3px;
+}
+
+.st-key-solar_sidebar_brand {
+    gap: 4px !important;
+    padding-bottom: 11px;
+    border-bottom: 1px solid var(--sc-sidebar-border);
+}
+
+.sc-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--sc-sidebar-text);
+}
+
+.sc-brand img {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+}
+
+.sc-wordmark {
+    font-size: 1.55rem;
+    font-weight: 790;
+    letter-spacing: -.055em;
+    white-space: nowrap;
+}
+
+.sc-wordmark > span {
+    color: var(--sc-sidebar-accent);
+}
+
+.st-key-solar_sidebar_predictions,
+.st-key-solar_sidebar_information,
+.st-key-solar_sidebar_appearance {
+    padding-top: 9px;
+    border-top: 1px solid var(--sc-sidebar-border);
+}
+
+.st-key-solar_sidebar_layout > [data-testid="stLayoutWrapper"]:has(.st-key-solar_sidebar_appearance) {
+    margin-top: auto;
+    flex-shrink: 0;
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stButton"] button, .sc-appearance-toggle) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 44px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--sc-sidebar-text);
+    font: inherit;
+    font-size: .89rem;
+    font-weight: 640;
+    text-align: left;
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stButton"] button, .sc-appearance-toggle):hover {
+    color: var(--sc-sidebar-text);
+    background: var(--sc-sidebar-hover);
+    cursor: pointer;
+}
+
+.st-key-solar_sidebar_layout [data-testid="stButton"] button[kind="primary"] {
+    color: var(--sc-sidebar-accent);
+    background: var(--sc-sidebar-selected);
+    box-shadow: inset 3px 0 var(--sc-sidebar-accent);
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stButton"] button, .sc-appearance-toggle):focus-visible {
+    outline: 2px solid var(--sc-sidebar-focus);
+    outline-offset: -2px;
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stIconMaterial"], .sc-appearance-icon) {
+    flex: 0 0 22px;
+    width: 22px;
+    text-align: center;
+    font-size: 1.2rem;
+}
+
+.st-key-solar_sidebar_layout [data-testid="stButton"] button p {
+    text-align: left;
+}
+
+.st-key-solar_sidebar_layout [data-testid="stButton"] button > div {
+    justify-content: flex-start;
+}
+
+.sc-appearance-toggle {
+    gap: 8px;
+}
+
+.sc-appearance-icon {
+    line-height: 1;
+}
+
+.st-key-solar_sidebar_density [data-testid="stButton"] button {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+.st-key-solar_sidebar_density [data-testid="stButton"] button > div {
+    justify-content: center;
+}
+
+.st-key-solar_sidebar_density button p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+html[data-solarcast-theme-switching] [data-testid="stMainMenuPopover"] {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (min-width: 768px) {
+    [data-testid="stSidebar"][data-collapsed="false"]:has(.st-key-solar_sidebar_layout) {
+        width: var(--sc-sidebar-width) !important;
+        min-width: var(--sc-sidebar-width);
+    }
+
+    [data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarHeader"] {
+        display: none;
+    }
+
+    [data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarResizeHandle"] {
+        display: none;
+    }
+
+    [data-testid="stSidebar"]:has(.sc-brand-compact) {
+        --sc-sidebar-width: 82px;
+    }
+
+    [data-testid="stSidebar"]:has(.sc-brand-compact) [data-testid="stSidebarUserContent"] {
+        padding: 12px 8px;
+    }
+
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact) .st-key-solar_sidebar_brand {
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 5px !important;
+        padding-bottom: 6px;
+    }
+
+    .sc-brand-compact .sc-wordmark {
+        display: none;
+    }
+
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact)
+    :is([data-testid="stButton"] button, .sc-appearance-toggle) {
+        padding-inline: 0;
+        justify-content: center;
+        gap: 0;
+    }
+
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact) [data-testid="stButton"] button > div {
+        justify-content: center;
+    }
+
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact)
+    :is([data-testid="stButton"] button p, .sc-appearance-label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 767px) {
+    [data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarContent"] {
+        width: calc(100% - 16px);
+        height: calc(100dvh - 16px);
+        margin: 8px;
+    }
+
+    [data-testid="stSidebar"]:has(.st-key-solar_sidebar_layout) [data-testid="stSidebarHeader"] {
+        position: absolute;
+        top: 15px;
+        right: 20px;
+        width: auto;
+        height: 36px;
+        margin: 0;
+        z-index: 2;
+    }
+
+    .st-key-solar_sidebar_density {
+        display: none;
+    }
+}

@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import tomllib
 from urllib.parse import urlsplit
 
@@ -15,6 +16,7 @@ from forecast_versions import hourly_slot
 TABLE = "solarcast_forecast_runs"
 ACCOUNT_TABLE = "solarcast_account_forecast_runs"
 PREDICTION_TABLE = "solarcast_account_predictions"
+BROWSER_PREDICTION_TABLE = "solarcast_guest_predictions"
 SUMMARY_COLUMNS = [
     "id", "target_date", "weather_fetched_at", "saved_at", "latitude", "longitude",
     "training_power_unit", "model_version", "daily_energy_kwh", "peak_power_kw",
@@ -26,7 +28,7 @@ class StoreError(RuntimeError):
     """A safe-to-display configuration or storage error, without credentials."""
 
 
-def configured_store():
+def configured_store(*, browser_key=None):
     """Use Supabase when configured; incomplete configuration must never fall back."""
     settings = {}
     if SECRETS_PATH.exists():
@@ -43,17 +45,23 @@ def configured_store():
         return None
     if not isinstance(url, str) or not isinstance(key, str) or not url.strip() or not key.strip():
         raise StoreError("Set both SUPABASE_URL and SUPABASE_SECRET_KEY to connect the database.")
-    return SupabaseStore(url.strip(), key.strip())
+    return SupabaseStore(url.strip(), key.strip(), browser_key=browser_key)
 
 
 class SupabaseStore:
-    def __init__(self, url, key, *, access_token=None, account_table=ACCOUNT_TABLE):
+    def __init__(self, url, key, *, access_token=None, account_table=ACCOUNT_TABLE, browser_key=None):
         parsed = urlsplit(url)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username or
                 parsed.password or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
             raise StoreError("SUPABASE_URL must be the HTTPS project URL, without an API path.")
         self.account_scoped = access_token is not None
-        table = account_table if self.account_scoped else TABLE
+        self.browser_key = browser_key
+        if browser_key is not None:
+            if self.account_scoped or not isinstance(browser_key, str) or not re.fullmatch(r"[0-9a-f]{64}", browser_key):
+                raise StoreError("The browser history key is invalid.")
+            table = BROWSER_PREDICTION_TABLE
+        else:
+            table = account_table if self.account_scoped else TABLE
         self.endpoint = f"{url.rstrip('/')}/rest/v1/{table}"
         self.headers = {"apikey": key, "Accept": "application/json"}
         if self.account_scoped:
@@ -72,6 +80,13 @@ class SupabaseStore:
             self.headers["Authorization"] = f"Bearer {key}"
 
     def request(self, method, params, payload=None, prefer=None):
+        if self.browser_key is not None:
+            if method == "GET":
+                params = {**params, "browser_key": f"eq.{self.browser_key}"}
+            elif method == "POST":
+                payload = {**payload, "browser_key": self.browser_key}
+            else:
+                raise StoreError("Browser history supports reading and saving predictions.")
         headers = dict(self.headers)
         if prefer:
             headers["Prefer"] = prefer
@@ -149,3 +164,10 @@ class SupabaseStore:
         if not rows:
             raise ValueError("Forecast was not found.")
         return json.dumps(rows[0]["hourly_json"])
+
+    def save_prediction(self, record):
+        owner_column = "browser_key" if self.browser_key is not None else "owner_id"
+        self.request(
+            "POST", {"on_conflict": f"{owner_column},snapshot_key", "select": "id"}, record,
+            prefer="resolution=ignore-duplicates,return=representation,missing=default",
+        )
