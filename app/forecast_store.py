@@ -6,7 +6,7 @@ import sqlite3
 
 import pandas as pd
 
-from supabase_store import StoreError, SUMMARY_COLUMNS, configured_store
+from supabase_store import SUMMARY_COLUMNS, configured_store
 from forecast_versions import hourly_slot, hourly_versions
 
 DB_PATH = Path(__file__).resolve().parents[1] / "data" / "solarcast.db"
@@ -100,9 +100,3 @@ def load_forecast(run_id, path=None, *, store=None):
     if row is None:
         raise ValueError("Forecast was not found.")
     return pd.read_json(StringIO(row[0]), orient="table")
-
-
-def storage_description():
-    if configured_store() is not None:
-        return "Forecast history is stored in Supabase."
-    return f"Stored locally in {DB_PATH}. Back up this file to keep your history."

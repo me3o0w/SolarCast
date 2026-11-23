@@ -6,24 +6,6 @@ import json
 import pandas as pd
 
 
-def saved_version_name(fetched, run_id):
-    """Name an hourly forecast update by its local time of day."""
-    fetched = pd.Timestamp(fetched)
-    if pd.isna(fetched) or fetched.tzinfo is None:
-        raise ValueError("The forecast update time must include its timezone.")
-    local = fetched.tz_convert("Asia/Manila")
-    if 5 <= local.hour < 12:
-        period = "Morning"
-    elif 12 <= local.hour < 17:
-        period = "Afternoon"
-    elif 17 <= local.hour < 21:
-        period = "Evening"
-    else:
-        period = "Night"
-    hour = local.strftime("%I %p").lstrip("0")
-    return f"{period} forecast - {local:%d %b %Y}, {hour} (#{int(run_id)})"
-
-
 def display_forecast(frame):
     """Clean visible labels while supporting previously saved hourly data."""
     return frame.rename(columns={

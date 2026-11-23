@@ -15,7 +15,6 @@ from forecast_versions import hourly_slot
 
 TABLE = "solarcast_forecast_runs"
 ACCOUNT_TABLE = "solarcast_account_forecast_runs"
-PREDICTION_TABLE = "solarcast_account_predictions"
 BROWSER_PREDICTION_TABLE = "solarcast_guest_predictions"
 SUMMARY_COLUMNS = [
     "id", "target_date", "weather_fetched_at", "saved_at", "latitude", "longitude",

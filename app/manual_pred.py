@@ -7,49 +7,6 @@ import streamlit as st
 from model_loader import model, module_temp_model
 from prediction_history import save_prediction
 
-# =========================================================
-# CURRENT CONDITIONS - MANUAL TESTING
-# =========================================================
-
-
-def render_manual_test_conditions():
-
-    st.header("🌤️ Manual Test Conditions")
-
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-
-        irradiation = st.number_input(
-            "☀️ Solar Irradiation",
-            min_value=0.0,
-            value=0.8,
-            step=0.1
-        )
-
-    with col2:
-
-        ambient_temperature = st.number_input(
-            "🌡️ Ambient Temperature (°C)",
-            value=30.0,
-            step=0.5
-        )
-
-    with col3:
-
-        module_temperature = st.number_input(
-            "🔥 Module Temperature (°C)",
-            value=40.0,
-            step=0.5
-        )
-
-
-# =========================================================
-# MANUAL PREDICTION
-# =========================================================
-
-
 def render_manual_prediction(store=None):
     st.header("Manual prediction")
     today = datetime.now(timezone(timedelta(hours=8))).date()

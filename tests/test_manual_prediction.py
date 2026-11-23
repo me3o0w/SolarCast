@@ -50,17 +50,17 @@ class ManualPredictionTests(unittest.TestCase):
         self.temperature.predict.assert_not_called()
         self.assertEqual(self.power.predict.call_args.args[0].MODULE_TEMPERATURE.iloc[0], 38.5)
 
-    def test_completed_manual_prediction_saves_to_account(self):
+    def test_completed_manual_prediction_saves_to_configured_store(self):
         with patch.object(manual_pred, "save_prediction", return_value=True) as save:
             app = AppTest.from_string(
                 "from manual_pred import render_manual_prediction\n"
-                "render_manual_prediction('account store')"
+                "render_manual_prediction('prediction store')"
             ).run()
             save.assert_not_called()
             app.date_input(key="manual_date").set_value(date(2024, 1, 15))
             app.button(key="manual_prediction_button").click().run()
             self.assertEqual(len(app.exception), 0)
-            self.assertEqual(save.call_args.args, ("account store",))
+            self.assertEqual(save.call_args.args, ("prediction store",))
             self.assertEqual(save.call_args.kwargs["source"], "Manual prediction")
             self.assertEqual(save.call_args.kwargs["predicted_for"].isoformat(), "2024-01-15T12:00:00+08:00")
             self.assertEqual(save.call_args.kwargs["power"], 500.)

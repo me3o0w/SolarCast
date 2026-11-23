@@ -31,100 +31,6 @@ html:has(.sc-page-loading),body:has(.sc-page-loading) {overflow:hidden;overscrol
 """
 
 
-def apply_auth_styles():
-    background = b64encode(Path(__file__).with_name("login-background.png").read_bytes()).decode("ascii")
-    st.html("""
-<style>
-.stApp:has(.st-key-solar_auth_panel) {
- background:#63b4f2 url("data:image/png;base64,LOGIN_BACKGROUND") center bottom / cover no-repeat;
-}
-.stApp:has(.st-key-solar_auth_panel) [data-testid="stHeader"] {background:transparent;}
-.stMainBlockContainer:has(.st-key-solar_auth_panel) {
- box-sizing:border-box;width:100%;min-height:100vh;min-height:100dvh;
- height:auto;flex-shrink:0;padding:3rem 1rem;
- display:flex;align-items:center;justify-content:center;
-}
-.stMainBlockContainer:has(.st-key-solar_auth_panel) > [data-testid="stVerticalBlock"] {
- align-items:center;
-}
-.st-key-solar_auth_panel {
- box-sizing:border-box;padding:clamp(1.25rem,5vw,2rem);
- background:transparent;
- -webkit-backdrop-filter:blur(26px);
- backdrop-filter:blur(26px);
- border:1px solid rgba(236,250,255,.56);border-radius:32px;
- box-shadow:
-  0 16px 44px rgba(12,52,94,.22),
-  inset 1px 2px 3px rgba(255,255,255,.82),
-  inset -1px -2px 4px rgba(249,254,255,.56),
-  inset 0 -12px 28px rgba(54,122,176,.12);
-}
-.st-key-solar_auth_panel h1 {
- color:#0c223a;text-align:center;padding-top:0;
- font-size:clamp(2rem,7vw,2.65rem);letter-spacing:-.045em;
- background:linear-gradient(100deg,#0c223a 30%,#00453f 66%);
- background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-}
-/* A backdrop filter would contain the fixed overlay inside the glass panel. */
-.st-key-solar_auth_panel:has(.sc-page-loading) {
- -webkit-backdrop-filter:none;backdrop-filter:none;
-}
-.st-key-solar_auth_panel [data-testid="stForm"] {
- background:transparent;border:0;padding:0;
-}
-.st-key-solar_auth_panel :is(h3,[data-testid="stText"],[data-testid="stCaptionContainer"],[data-testid="stWidgetLabel"] p) {
- color:#0c223a;
-}
-.st-key-solar_auth_panel [data-testid="stWidgetLabel"] p {
- font-weight:600;
-}
-.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] {
- min-height:50px;border:1px solid #426487;border-radius:999px;
- background:rgba(6,22,45,.56);
- box-shadow:inset 0 1px 3px rgba(0,0,0,.24);
-}
-.st-key-solar_auth_panel [data-testid="stTextInputRootElement"]:focus-within {
- border-color:#34ddf3;box-shadow:0 0 0 2px rgba(45,223,245,.25);
-}
-.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] button {
- background:transparent;
-}
-.st-key-solar_auth_panel input {color:#f2f9ff;}
-.st-key-solar_auth_panel input::placeholder {color:#b7cce2;opacity:1;}
-.st-key-solar_auth_panel [data-testid="stTextInput"] [data-testid="stIconMaterial"],
-.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] button {color:#3edff0;}
-.st-key-solar_auth_panel .sc-auth-forgot {
- text-align:right;
-}
-.st-key-solar_auth_panel :is(a.sc-auth-link,.st-key-solar_cancel_password_reset button) {
- color:#0c223a;font-size:.875rem;font-weight:600;
- text-decoration:underline;text-underline-offset:.18em;
-}
-.st-key-solar_auth_panel .st-key-solar_cancel_password_reset button {padding-inline:0;}
-.st-key-solar_auth_panel :is(a.sc-auth-link,.st-key-solar_cancel_password_reset button):focus-visible {
- outline:2px solid currentColor;outline-offset:3px;
-}
-.st-key-solar_auth_panel button[role="radio"][aria-checked="true"] {
- background:#103e55;border-color:#299bac;color:#69f1f1;
-}
-.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button {
- min-height:48px;border:0;border-radius:999px;
- background:linear-gradient(102deg,#24ccff,#24e7a7);color:#081b2c;font-weight:700;
-}
-.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button:hover {
- background:linear-gradient(102deg,#63e0ff,#61f3bf);
-}
-.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button:focus-visible {
- outline:2px solid #74f9fa;outline-offset:3px;
-}
-.st-key-solar_auth_panel [data-testid="stAlertContainer"] {
- background:#142438;
-}
-PAGE_LOADING_CSS
-</style>
-""".replace("LOGIN_BACKGROUND", background).replace("PAGE_LOADING_CSS", PAGE_LOADING_CSS))
-
-
 def apply_styles():
     st.html(Path(__file__).with_name("sidebar.css"))
     asset = Path(__file__).with_name("solar-array.jpg")
@@ -133,9 +39,6 @@ def apply_styles():
 <style>
 [data-testid="stHeader"] {height:2.5rem;background:light-dark(#f4f6fa,#0c1420);}
 .stMainBlockContainer,.block-container {max-width:1220px;padding-top:2.75rem;padding-bottom:3rem;}
-.st-key-solar_profile_email_row > [data-testid="stElementContainer"] {
- flex:0 1 auto;min-width:0;overflow-wrap:anywhere;
-}
 [data-testid="stMain"] .st-key-overview_actions {
  flex-direction:row !important;justify-content:flex-end;
 }
@@ -216,9 +119,7 @@ def apply_styles():
 @keyframes sc-solar-turn {to {transform:rotate(360deg);}}
 @keyframes sc-breathe {50% {transform:scale(1.025);}}
 @keyframes sc-corona {50% {transform:scale(1.07);opacity:.65;}}
-@keyframes sc-twinkle {to {opacity:.3;}}
 @keyframes sc-dots {0%,70%,100% {opacity:.3;transform:scale(.8);}35% {opacity:1;transform:scale(1.15);}}
-@keyframes sc-energy {from {transform:translateX(-100%);}to {transform:translateX(390%);}}
 @keyframes sc-reveal {from {opacity:0;}to {opacity:1;}}
 @media (prefers-reduced-motion:reduce) {
  .sc-solar-journey,.sc-loading,.sc-sun,.sc-sun-corona,.sc-sun-rays,.sc-sun-surface,.sc-loading-dots > i {animation:none;}
@@ -252,7 +153,7 @@ def apply_styles():
  .sc-reading {flex-direction:row;justify-content:space-between;align-items:center;gap:12px;}
  .sc-reading strong {font-size:19px;white-space:nowrap;}
  .sc-source {font-size:1rem;line-height:1.5;}
- [data-testid="stMain"] [data-testid="stHorizontalBlock"]:not(.st-key-solar_profile_email_row) {
+ [data-testid="stMain"] [data-testid="stHorizontalBlock"] {
   flex-direction:column;gap:0.75rem;
  }
  [data-testid="stMain"] [data-testid="stHorizontalBlock"] > :is([data-testid="stColumn"],[data-testid="column"]) {
