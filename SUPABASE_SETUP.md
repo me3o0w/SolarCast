@@ -1,8 +1,9 @@
 # SolarCast database
 
-SolarCast opens directly to the dashboard. **Prediction history** compares live
-Overview and manual predictions saved in Supabase for the current browser.
-History is available after a refresh while the browser retains the site's data.
+Sign in with a Supabase account to open the SolarCast dashboard.
+**Prediction history** compares live Overview and manual predictions saved in
+Supabase for your account. Sign in to the same account on another device or
+browser to see your saved predictions.
 Next-day forecasts are available on screen and as CSV downloads.
 
 ## Connect a project
@@ -17,10 +18,34 @@ and its migrations have been applied.
 1. Create a Supabase project at https://supabase.com/dashboard, or connect the
    Supabase integration in Codex so the project and schema can be provisioned there.
 2. Apply the SQL files in `supabase/migrations/` in filename order in the project's SQL editor.
-3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and
-   configure the project URL and server key for guest predictions and archive maintenance.
-   SolarCast can keep predictions for the current session if storage is unavailable
-   in the browser or the database connection has yet to be configured.
+3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml`. Set
+   `url` and `publishable_key` to enable sign-in and account prediction history.
+   Set `secret_key` if you use the shared archive maintenance commands.
+4. Set `auth_redirect_url` to the app's public HTTPS URL when deploying. For local
+   development the default is `http://localhost:8501`. In Supabase Auth URL
+   Configuration, set the Site URL to the deployed app URL. If testing on a
+   different origin, allow the app URL and both callback patterns for that
+   origin, for example `http://localhost:8501/\?solar_signup=*` and
+   `http://localhost:8501/\?solar_recovery=*`. Keep `{{ .ConfirmationURL }}` in
+   the Supabase signup email template so confirmed users return to the welcome
+   screen. Use a stable `STREAMLIT_SERVER_COOKIE_SECRET` across app restarts and
+   replicas so outstanding confirmation and reset links can still be opened.
+   [Supabase redirect URL settings](https://supabase.com/docs/guides/auth/redirect-urls)
+   and [email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
+
+## Run locally
+
+With Python 3.12 and the Supabase settings above, run these commands from the
+repository root in PowerShell. The dev container installs the same dependencies
+automatically.
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r .devcontainer/requirements.txt
+.venv/Scripts/python.exe -m streamlit run app/app.py
+```
+
+Run the tests with `.venv/Scripts/python.exe -m unittest discover -s tests`.
 
 ## Shared archive maintenance
 
@@ -38,14 +63,17 @@ snapshots on reruns, and preserves the original SQLite records.
 
 ## Data and access
 
-`public.solarcast_guest_predictions` holds new dashboard results. The application
-server reads and inserts rows using a key derived from a randomly generated token
-in the visitor's browser. Overview saves the first result from fresh weather each
-hour per browser, and Manual prediction saves on submission. Times are displayed
-in Asia/Manila.
+`public.solarcast_account_predictions` holds dashboard results. Supabase assigns
+each prediction to the signed-in account and limits reads and inserts to that
+account. SolarCast saves a new prediction each time you open Overview. If
+weather is unavailable, it saves when a fresh reading arrives. If you leave
+Overview open, it also saves the first result from fresh weather in each later
+hour. Manual prediction saves on submission. Times are displayed in Asia/Manila.
 
-Previously saved account predictions and next-day forecasts remain in their
-existing Supabase tables. The local SQLite archive contains saved forecasts.
+Earlier browser-scoped records are stored separately in
+`public.solarcast_guest_predictions`, which records a browser key and has no
+account owner. The shared Supabase and local SQLite archives contain previously
+saved forecasts.
 
 References: [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys),
 [Data REST API](https://supabase.com/docs/guides/api),

@@ -28,7 +28,8 @@ class LoadingTests(unittest.TestCase):
                     self.assertEqual(markup.count('style="--segment:'), 10)
                     slot.empty.assert_called_once()
                     scenes.add(markup)
-        self.assertEqual(len(scenes), 9)
+        self.assertIn("My Profile", loading.PAGE_LOADERS)
+        self.assertEqual(len(scenes), len(loading.PAGE_LOADERS))
 
     def test_navigation_failure_clears_without_delay(self):
         with patch.object(loading, "st", Mock()) as ui, patch.object(loading, "sleep") as delay:

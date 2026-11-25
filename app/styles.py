@@ -31,6 +31,159 @@ html:has(.sc-page-loading),body:has(.sc-page-loading) {overflow:hidden;overscrol
 """
 
 
+def render_signup_welcome():
+    logo = b64encode(Path(__file__).with_name("logo.png").read_bytes()).decode("ascii")
+    st.html("""
+<style>
+.stApp:has(.sc-signup-welcome) {
+ background:
+  radial-gradient(ellipse at 77% 75%, #3a2777 0, transparent 53%),
+  radial-gradient(ellipse at 29% 68%, #183967 0, transparent 58%),
+  linear-gradient(165deg, #070a14 0%, #0c1227 60%, #14102c 100%);
+}
+.stApp:has(.sc-signup-welcome) [data-testid="stHeader"],
+.stApp:has(.sc-signup-welcome) [data-testid="stMain"] {background:transparent;}
+.stApp:has(.sc-signup-welcome) [data-testid="stToolbar"] {visibility:hidden;}
+.stMainBlockContainer:has(.sc-signup-welcome) {
+ box-sizing:border-box;max-width:none;width:100%;padding:0;
+}
+.sc-signup-welcome {
+ box-sizing:border-box;min-height:100vh;min-height:100dvh;
+ display:grid;grid-template-rows:auto 1fr;
+ padding:clamp(1.25rem,5vw,3rem);color:#f4f6ff;
+}
+.sc-welcome-brand {
+ display:flex;align-items:center;gap:.6rem;
+ font-size:1.125rem;font-weight:700;letter-spacing:-.025em;
+}
+.sc-welcome-brand img {display:block;object-fit:contain;}
+.sc-welcome-content {
+ place-self:center;width:min(100%,34rem);padding:2rem 0 4rem;text-align:center;
+}
+.sc-welcome-content h1 {
+ margin:0;padding:0;color:#f4f6ff;font-size:clamp(2.3rem,7vw,4.5rem);
+ font-weight:550;line-height:1.15;letter-spacing:.14em;text-transform:uppercase;
+}
+.sc-welcome-content p {
+ margin:1.1rem auto 1.8rem;max-width:34ch;color:#d9e0f2;
+ font-size:clamp(1rem,2.5vw,1.125rem);line-height:1.6;
+}
+.sc-welcome-content a.sc-welcome-action {
+ display:inline-flex;align-items:center;justify-content:center;
+ min-height:44px;padding:0 1.35rem;border-radius:999px;
+ background:#f4f6ff;color:#10172c;text-decoration:none;font-weight:650;
+}
+.sc-welcome-content a.sc-welcome-action:hover {background:#dde6ff;}
+.sc-welcome-content a.sc-welcome-action:focus-visible {
+ outline:2px solid #a8c5ff;outline-offset:4px;
+}
+</style>
+<section class="sc-signup-welcome" aria-labelledby="sc-welcome-title">
+ <div class="sc-welcome-brand">
+  <img src="data:image/png;base64,WELCOME_LOGO" width="36" height="36" alt="">SolarCast
+ </div>
+ <div class="sc-welcome-content">
+  <h1 id="sc-welcome-title">Welcome</h1>
+  <p>Your email is confirmed. Sign in to see your solar outlook and save predictions to your account.</p>
+  <a class="sc-welcome-action" href="?">Continue to sign in</a>
+ </div>
+</section>
+""".replace("WELCOME_LOGO", logo))
+
+
+def apply_auth_styles():
+    background = b64encode(Path(__file__).with_name("login-background.png").read_bytes()).decode("ascii")
+    st.html("""
+<style>
+.stApp:has(.st-key-solar_auth_panel) {
+ background:#63b4f2 url("data:image/png;base64,LOGIN_BACKGROUND") center bottom / cover no-repeat;
+}
+.stApp:has(.st-key-solar_auth_panel) [data-testid="stHeader"] {background:transparent;}
+.stMainBlockContainer:has(.st-key-solar_auth_panel) {
+ box-sizing:border-box;width:100%;min-height:100vh;min-height:100dvh;
+ height:auto;flex-shrink:0;padding:3rem 1rem;
+ display:flex;align-items:center;justify-content:center;
+}
+.stMainBlockContainer:has(.st-key-solar_auth_panel) > [data-testid="stVerticalBlock"] {
+ align-items:center;
+}
+.st-key-solar_auth_panel {
+ box-sizing:border-box;padding:clamp(1.25rem,5vw,2rem);
+ background:transparent;
+ -webkit-backdrop-filter:blur(26px);
+ backdrop-filter:blur(26px);
+ border:1px solid rgba(236,250,255,.56);border-radius:32px;
+ box-shadow:
+  0 16px 44px rgba(12,52,94,.22),
+  inset 1px 2px 3px rgba(255,255,255,.82),
+  inset -1px -2px 4px rgba(249,254,255,.56),
+  inset 0 -12px 28px rgba(54,122,176,.12);
+}
+.st-key-solar_auth_panel h1 {
+ color:#0c223a;text-align:center;padding-top:0;
+ font-size:clamp(2rem,7vw,2.65rem);letter-spacing:-.045em;
+ background:linear-gradient(100deg,#0c223a 30%,#00453f 66%);
+ background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+/* A backdrop filter would contain the fixed overlay inside the glass panel. */
+.st-key-solar_auth_panel:has(.sc-page-loading) {
+ -webkit-backdrop-filter:none;backdrop-filter:none;
+}
+.st-key-solar_auth_panel [data-testid="stForm"] {
+ background:transparent;border:0;padding:0;
+}
+.st-key-solar_auth_panel :is(h3,[data-testid="stText"],[data-testid="stCaptionContainer"],[data-testid="stWidgetLabel"] p) {
+ color:#0c223a;
+}
+.st-key-solar_auth_panel [data-testid="stWidgetLabel"] p {
+ font-weight:600;
+}
+.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] {
+ min-height:50px;border:1px solid #426487;border-radius:999px;
+ background:rgba(6,22,45,.56);
+ box-shadow:inset 0 1px 3px rgba(0,0,0,.24);
+}
+.st-key-solar_auth_panel [data-testid="stTextInputRootElement"]:focus-within {
+ border-color:#34ddf3;box-shadow:0 0 0 2px rgba(45,223,245,.25);
+}
+.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] button {
+ background:transparent;
+}
+.st-key-solar_auth_panel input {color:#f2f9ff;}
+.st-key-solar_auth_panel input::placeholder {color:#b7cce2;opacity:1;}
+.st-key-solar_auth_panel [data-testid="stTextInput"] [data-testid="stIconMaterial"],
+.st-key-solar_auth_panel [data-testid="stTextInputRootElement"] button {color:#3edff0;}
+.st-key-solar_auth_panel .sc-auth-forgot {
+ text-align:right;
+}
+.st-key-solar_auth_panel a.sc-auth-link {
+ color:#0c223a;font-size:.875rem;font-weight:600;
+ text-decoration:underline;text-underline-offset:.18em;
+}
+.st-key-solar_auth_panel a.sc-auth-link:focus-visible {
+ outline:2px solid currentColor;outline-offset:3px;
+}
+.st-key-solar_auth_panel button[role="radio"][aria-checked="true"] {
+ background:#103e55;border-color:#299bac;color:#69f1f1;
+}
+.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button {
+ min-height:48px;border:0;border-radius:999px;
+ background:linear-gradient(102deg,#24ccff,#24e7a7);color:#081b2c;font-weight:700;
+}
+.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button:hover {
+ background:linear-gradient(102deg,#63e0ff,#61f3bf);
+}
+.st-key-solar_auth_panel [data-testid="stFormSubmitButton"] button:focus-visible {
+ outline:2px solid #74f9fa;outline-offset:3px;
+}
+.st-key-solar_auth_panel [data-testid="stAlertContainer"] {
+ background:#142438;
+}
+PAGE_LOADING_CSS
+</style>
+""".replace("LOGIN_BACKGROUND", background).replace("PAGE_LOADING_CSS", PAGE_LOADING_CSS))
+
+
 def apply_styles():
     st.html(Path(__file__).with_name("sidebar.css"))
     asset = Path(__file__).with_name("solar-array.jpg")

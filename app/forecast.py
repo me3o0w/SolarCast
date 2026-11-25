@@ -1,19 +1,18 @@
 """Next-day weather-driven estimates for the existing inverter model."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
 
-from config import FORECAST_API_URL, LATITUDE, LONGITUDE, WEATHER_LOCATION_NAME
+from config import FORECAST_API_URL, LATITUDE, LOCAL_TIME, LONGITUDE, WEATHER_LOCATION_NAME
 from loading import PageLoading
 from model_loader import model, module_temp_model
 from weather_client import get_weather_json
 from forecast_versions import display_forecast
 
-LOCAL_TIME = timezone(timedelta(hours=8))
 FEATURES = ["IRRADIATION", "AMBIENT_TEMPERATURE", "MODULE_TEMPERATURE",
             "HOUR", "MINUTE", "DAY", "MONTH", "DAY_OF_WEEK"]
 
@@ -85,7 +84,7 @@ def render_forecast():
                 unit = st.selectbox("Training AC_POWER unit", ["kW", "W"], key="forecast_unit")
                 st.caption("Irradiation: kW/m². Energy uses hourly average power.")
         with refresh:
-            refresh_requested = st.button("Refresh forecast", key="refresh_forecast", use_container_width=True)
+            refresh_requested = st.button("Refresh forecast", key="refresh_forecast", width="stretch")
     st.caption("Experimental estimate for one inverter; not validated for this location.")
     if refresh_requested:
         loading = PageLoading("Next-day forecast", message="Refreshing tomorrow’s solar outlook")
@@ -125,7 +124,7 @@ def render_forecast():
     st.subheader("Hourly power outlook")
     st.line_chart(forecast.set_index("Hour starting")[["Estimated power (kW)"]])
     with st.expander("Hourly forecast details & download"):
-        st.dataframe(forecast, hide_index=True, use_container_width=True)
+        st.dataframe(forecast, hide_index=True, width="stretch")
         st.download_button("Download forecast CSV", forecast.to_csv(index=False).encode("utf-8-sig"),
                            file_name=f"solarcast-forecast-{day}.csv", mime="text/csv")
     with st.container(border=True):

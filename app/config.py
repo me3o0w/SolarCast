@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta, timezone
 
 # =========================================================
 # AUTOMATIC DASHBOARD REFRESH
@@ -38,6 +39,7 @@ PLANT1_PATH = os.path.join(
 # =========================================================
 
 WEATHER_LOCATION_NAME = "Cabadbaran City"
+LOCAL_TIME = timezone(timedelta(hours=8))
 # Open-Meteo geocoding point for Cabadbaran, Agusan del Norte.
 LATITUDE = 9.12261
 LONGITUDE = 125.53549

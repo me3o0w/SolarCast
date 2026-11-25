@@ -20,6 +20,9 @@ LOADING_STAGES = {
 SUN_RAYS = "".join(f'<i style="--ray-angle:{angle}deg"></i>' for angle in range(0, 360, 30))
 
 PAGE_LOADERS = {
+    "My Profile": ("profile", "◉", "Preparing your account and profile settings"),
+    "Sign in": ("account", "◉", "Opening sign in"),
+    "Forgot password": ("account", "◉", "Preparing password recovery"),
     "Overview": ("overview", "▦", "Preparing your solar generation outlook"),
     "Next-day forecast": ("sunrise", "☀", "Preparing tomorrow’s solar outlook"),
     "Weather": ("weather", "☁", "Checking the seven-day forecast"),

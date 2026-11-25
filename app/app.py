@@ -3,14 +3,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from html import escape
 from importlib import reload
+from math import isfinite
+from uuid import uuid4
 
 import pandas as pd
 import requests
 import streamlit as st
 
-from browser_history import browser_history_key
+from auth import auth_session_needs_refresh, render_profile, render_sign_out, require_sign_in
 from appearance import render_appearance_switch
-from config import LATITUDE, LONGITUDE, REFRESH_INTERVAL, WEATHER_LOCATION_NAME
+from config import LATITUDE, LOCAL_TIME, LONGITUDE, REFRESH_INTERVAL, WEATHER_LOCATION_NAME
 from weather_client import get_current_conditions
 from history import render_history
 from forecast import render_forecast
@@ -23,7 +25,7 @@ from model_info import render_model_info
 from terms import render_terms
 from about import render_about
 from model_loader import model
-from supabase_store import StoreError, configured_store
+from supabase_store import ACCOUNT_PREDICTION_TABLE, SupabaseStore
 
 # OneDrive can miss module-change notifications. Reload these stateless UI
 # modules on each Streamlit rerun so the scene, timing, and CSS stay in sync.
@@ -46,6 +48,7 @@ NAVIGATION_GROUPS = (
         ("Model performance", ":material/analytics:"),
     )),
     ("solar_sidebar_information", (
+        ("My Profile", ":material/account_circle:"),
         ("Terms and Conditions", ":material/gavel:"),
         ("About this", ":material/info:"),
     )),
@@ -58,12 +61,11 @@ st.set_page_config(
     initial_sidebar_state="auto",
 )
 apply_styles()
-browser_key = browser_history_key()
-try:
-    prediction_store = configured_store(browser_key=browser_key) if browser_key else None
-except StoreError as error:
-    st.warning(str(error))
-    prediction_store = None
+auth, auth_session = require_sign_in()
+prediction_store = SupabaseStore(
+    auth.project_url, auth.key, access_token=auth_session.access_token,
+    account_table=ACCOUNT_PREDICTION_TABLE,
+)
 
 
 @st.cache_data(ttl=REFRESH_INTERVAL, show_spinner=False)
@@ -82,7 +84,7 @@ def render_power_panel(now, output, status):
     st.markdown(
         '<section class="sc-hero" aria-label="Solar generation outlook">'
         '<div><h1 class="sc-title">Solar generation outlook</h1>'
-        f'<time datetime="{now.isoformat()}">{now:%d %b %Y · %I:%M %p} local</time></div>'
+        f'<time datetime="{now.isoformat()}">{now:%d %b %Y · %I:%M %p} PHT</time></div>'
         '<div><div class="sc-power-label">Predicted AC power</div>'
         f'<div class="sc-number">{escape(output)}</div>'
         '<div class="sc-status" role="status" aria-live="polite" aria-atomic="true">'
@@ -100,9 +102,11 @@ def refresh_outlook():
 
 @st.fragment(run_every=REFRESH_INTERVAL)
 def render_overview():
+    if auth_session_needs_refresh():
+        st.rerun()
     with st.container(key="overview_actions", horizontal=True, horizontal_alignment="right"):
         st.button("Refresh outlook", icon=":material/refresh:", key="refresh_weather", on_click=refresh_outlook)
-    now = datetime.now()
+    now = datetime.now(LOCAL_TIME)
     location = (LATITUDE, LONGITUDE)
     conditions = None
     using_recent_weather = False
@@ -126,8 +130,9 @@ def render_overview():
         if conditions is not None:
             ambient, irradiation = conditions[:2]
             loading.update(1)
+            # The power model expects kW/m². Readings and history use W/m².
             weather = pd.DataFrame([{
-                "IRRADIATION": irradiation,
+                "IRRADIATION": irradiation / 1000,
                 "AMBIENT_TEMPERATURE": ambient,
             }])
             # Estimate module temperature from ambient temperature and irradiance in W/m².
@@ -137,7 +142,14 @@ def render_overview():
                 MODULE_TEMPERATURE=module, HOUR=now.hour, MINUTE=now.minute,
                 DAY=now.day, MONTH=now.month, DAY_OF_WEEK=now.weekday(),
             )
-            power = max(0, model.predict(features)[0])
+            try:
+                prediction = float(model.predict(features)[0])
+                if not isfinite(prediction):
+                    raise ValueError("Invalid prediction")
+                power = max(0.0, prediction)
+            except (ValueError, TypeError, IndexError):
+                st.error("Unable to calculate the current power prediction. Try refreshing the outlook.")
+                return
             loading.update(3)
     if conditions is None:
         render_power_panel(now, "—", "Waiting for current weather")
@@ -145,11 +157,11 @@ def render_overview():
         st.button("Retry weather", icon=":material/refresh:", key="retry_weather", on_click=refresh_outlook)
         return
     if power < 300:
-        status = "Low Generation"
+        status = "Low generation"
     elif power < 700:
-        status = "Moderate Generation"
+        status = "Moderate generation"
     else:
-        status = "High Generation"
+        status = "High generation"
 
     readings = (
         ("Ambient Temperature", f"{ambient:.1f} °C"),
@@ -158,13 +170,21 @@ def render_overview():
     )
     render_power_panel(now, f"{power:,.2f}", status)
     hour = overview_hour(conditions[2])
-    if not using_recent_weather and st.session_state.get("solar_session_overview_hour") != hour:
+    last_saved_hour = st.session_state.get("solar_session_overview_hour")
+    open_key = st.session_state.get("solar_overview_open_key")
+    if not using_recent_weather and (open_key is not None or last_saved_hour != hour):
+        if open_key is None and last_saved_hour is None:
+            # The initial dashboard view opens without using the sidebar.
+            open_key = f"overview:open:{uuid4()}"
+            st.session_state.solar_overview_open_key = open_key
         if save_prediction(
-            prediction_store, source="Overview", predicted_for=now.astimezone(), power=power,
-            sunlight=irradiation, ambient=ambient, module=module, weather_fetched_at=conditions[2],
+            prediction_store, source="Overview", predicted_for=now, power=power,
+            sunlight=irradiation, ambient=ambient, module=module,
+            snapshot_key=open_key or f"overview:{hour.isoformat()}",
         ):
             st.session_state.solar_session_overview_hour = hour
-    retrieved = conditions[2].astimezone(timezone(timedelta(hours=8)))
+            st.session_state.pop("solar_overview_open_key", None)
+    retrieved = conditions[2].astimezone(LOCAL_TIME)
     if using_recent_weather:
         st.warning(f"Weather refresh failed. Showing readings retrieved at {retrieved:%I:%M %p}. "
                    "Try Refresh outlook again for current conditions.")
@@ -196,6 +216,8 @@ def render_overview():
 def select_page(label):
     st.session_state.solar_page = label
     st.session_state.solar_navigation_loading = label
+    if label == "Overview":
+        st.session_state.solar_overview_open_key = f"overview:open:{uuid4()}"
 
 
 def toggle_sidebar_density():
@@ -244,6 +266,7 @@ with st.sidebar, st.container(key="solar_sidebar_layout"):
                     on_click=select_page,
                     args=(label,),
                 )
+    render_sign_out(auth, auth_session)
     with st.container(key="solar_sidebar_appearance"):
         render_appearance_switch()
 
@@ -263,6 +286,8 @@ with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page 
         render_history()
     elif page == "Model performance":
         render_model_info()
+    elif page == "My Profile":
+        render_profile(auth, auth_session)
     elif page == "Terms and Conditions":
         render_terms()
     elif page == "About this":

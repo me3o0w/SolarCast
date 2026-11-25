@@ -32,25 +32,54 @@ class RefreshTests(unittest.TestCase):
             loading = importlib.import_module("loading")
             with patch.object(loading, "sleep") as sleep, patch(
                 "importlib.reload", side_effect=lambda module: module
-            ), patch("browser_history.browser_history_key", return_value=None), patch(
+            ), patch(
                 "prediction_history.save_prediction", return_value=True
             ) as save, patch(
                 "prediction_history.overview_hour", return_value=datetime(2026, 11, 19, tzinfo=timezone.utc)
-            ) as hour:
-                self.check_refresh_buttons(get, sleep, save, hour)
+            ) as hour, patch("auth.configured_auth") as configure:
+                from auth import AuthSession
 
-    def check_refresh_buttons(self, get, sleep, save, hour):
+                auth = configure.return_value
+                auth.project_url = "https://example.supabase.co"
+                auth.key = "sb_publishable_test"
+                auth.sign_in.return_value = AuthSession(
+                    "test@example.com", "access", "refresh",
+                    int((datetime.now(timezone.utc) + timedelta(hours=1)).timestamp()),
+                )
+                self.check_refresh_buttons(get, sleep, save, hour, models.model, auth)
+
+    def check_refresh_buttons(self, get, sleep, save, hour, model, auth):
             from config import LATITUDE, LONGITUDE
 
             st.cache_data.clear()
-            app = AppTest.from_file(str(APP_DIR / "app.py")).run()
+            app = AppTest.from_file(str(APP_DIR / "app.py"), default_timeout=15).run()
+            self.assertEqual(len(app.exception), 0)
+            self.assertEqual(app.title[0].value, "Sign in")
+            self.assertFalse(app.sidebar.button)
+            app.text_input[0].set_value("test@example.com")
+            app.text_input[1].set_value("test-password")
+            app.button[0].click().run()
+            auth.sign_in.assert_called_once_with("test@example.com", "test-password")
             self.assertEqual(len(app.exception), 0)
             self.assertTrue(app.sidebar.button(key="solar_nav_Overview"))
-            self.assertNotIn("Sign out", [button.label for button in app.sidebar.button])
+            self.assertIn("Sign out", [button.label for button in app.sidebar.button])
             self.assertTrue(sleep.called, "Opening the app should play the intro")
             self.assertEqual(get.call_count, 1)
             self.assertEqual(save.call_count, 1)
             self.assertEqual(save.call_args.kwargs["source"], "Overview")
+            opening_hour = hour.return_value
+            first_open_key = save.call_args.kwargs["snapshot_key"]
+            self.assertTrue(first_open_key.startswith("overview:open:"))
+            store = save.call_args.args[0]
+            self.assertTrue(store.endpoint.endswith("/solarcast_account_predictions"))
+            self.assertEqual(store.headers["Authorization"], "Bearer access")
+            self.assertEqual(save.call_args.kwargs["sunlight"], 600.)
+            predicted_for = save.call_args.kwargs["predicted_for"]
+            self.assertEqual(predicted_for.utcoffset(), timedelta(hours=8))
+            features = model.predict.call_args.args[0].iloc[0]
+            self.assertAlmostEqual(features.IRRADIATION, .6)
+            self.assertEqual(features.MODULE_TEMPERATURE, 45.)
+            self.assertEqual(features.HOUR, predicted_for.hour)
 
             for expected_calls in (2, 3):
                 sleep.reset_mock()
@@ -91,18 +120,29 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(len(app.exception), 0)
             self.assertEqual(get.call_count, 6)
             self.assertEqual(save.call_count, 2)
+            self.assertEqual(save.call_args.kwargs["snapshot_key"], f"overview:{hour.return_value.isoformat()}")
             sleep.assert_called_once()
             self.assertTrue(app.session_state["solar_intro_shown"])
 
             app.button(key="solar_nav_About this").click().run()
             self.assertEqual(len(app.exception), 0)
-            for _ in range(2):
+            page_open_keys = {first_open_key}
+            for expected_saves in (3, 4):
                 sleep.reset_mock()
                 app.button(key="solar_nav_Overview").click().run()
                 self.assertEqual(len(app.exception), 0)
                 sleep.assert_called_once()
                 self.assertLessEqual(sleep.call_args.args[0], 1.2)
                 self.assertEqual(get.call_count, 6)
+                self.assertEqual(save.call_count, expected_saves)
+                open_key = save.call_args.kwargs["snapshot_key"]
+                self.assertTrue(open_key.startswith("overview:open:"))
+                self.assertNotIn(open_key, page_open_keys)
+                page_open_keys.add(open_key)
+
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(save.call_count, 4)
 
             # A recent fallback from the previous city cannot be shown as local weather.
             get.side_effect = requests.RequestException("Weather unavailable")
@@ -111,6 +151,42 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(len(app.exception), 0)
             self.assertIn("unavailable for Cabadbaran City", app.warning[0].value)
 
+            get.side_effect = None
+            model.predict.return_value = [float("nan")]
+            hour.return_value += timedelta(hours=1)
+            app.button(key="refresh_weather").click().run()
+            self.assertFalse(app.exception)
+            self.assertIn("Unable to calculate", app.error[0].value)
+            self.assertEqual(save.call_count, 4)
+
+            app.sidebar.button(key="solar_sign_out").click().run()
+            auth.sign_out.assert_called_once_with(auth.sign_in.return_value)
+            self.assertFalse(app.exception)
+            self.assertEqual(app.title[0].value, "Sign in")
+            self.assertFalse(app.sidebar.button)
+
+            # Opening the same account in the same hour creates a separate entry.
+            hour.return_value = opening_hour
+            model.predict.return_value = [500.0]
+            save.return_value = False
+            app.text_input[0].set_value("test@example.com")
+            app.text_input[1].set_value("test-password")
+            app.button[0].click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(save.call_count, 5)
+            second_open_key = save.call_args.kwargs["snapshot_key"]
+            self.assertTrue(second_open_key.startswith("overview:open:"))
+            self.assertNotIn(second_open_key, page_open_keys)
+
+            # A failed save retries under the same key and then stops saving for that hour.
+            save.return_value = True
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(save.call_count, 6)
+            self.assertEqual(save.call_args.kwargs["snapshot_key"], second_open_key)
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(save.call_count, 6)
             st.cache_data.clear()
 
 

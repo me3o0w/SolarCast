@@ -10,7 +10,6 @@ import streamlit as st
 from supabase_store import StoreError
 
 
-SESSION_PREDICTIONS_KEY = "solar_session_predictions"
 COMPARISON_DAYS = 7
 LOCAL_TIMEZONE = "Asia/Manila"
 FIELDS = {
@@ -27,22 +26,12 @@ def overview_hour(weather_fetched_at):
     return weather_fetched_at.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
 
 
-def save_prediction(store=None, *, source, predicted_for, power, sunlight, ambient, module, weather_fetched_at=None):
-    snapshot_key = (
-        f"overview:{overview_hour(weather_fetched_at).isoformat()}"
-        if weather_fetched_at is not None else f"manual:{uuid4()}"
-    )
+def save_prediction(store, *, source, predicted_for, power, sunlight, ambient, module, snapshot_key=None):
     record = {
-        "snapshot_key": snapshot_key, "source": source, "predicted_for": predicted_for.isoformat(),
+        "snapshot_key": snapshot_key or f"manual:{uuid4()}", "source": source, "predicted_for": predicted_for.isoformat(),
         "predicted_power": float(power), "sunlight": float(sunlight),
         "air_temperature": float(ambient), "panel_temperature": float(module),
     }
-    if store is None:
-        records = st.session_state.setdefault(SESSION_PREDICTIONS_KEY, {})
-        if snapshot_key not in records:
-            records[snapshot_key] = {"id": len(records) + 1, "saved_at": datetime.now(timezone.utc).isoformat(), **record}
-        return True
-
     try:
         store.save_prediction(record)
     except StoreError as error:
@@ -51,17 +40,13 @@ def save_prediction(store=None, *, source, predicted_for, power, sunlight, ambie
     return True
 
 
-def render_prediction_history(store=None):
+def render_prediction_history(store):
     st.title("Prediction history")
-    if store is None:
-        st.caption("Predictions are saved for this session.")
-        rows = list(reversed(st.session_state.get(SESSION_PREDICTIONS_KEY, {}).values()))
-    else:
-        try:
-            rows = store.list(columns=("id", *FIELDS), order="saved_at.desc,id.desc")
-        except StoreError as error:
-            st.error(str(error))
-            return
+    try:
+        rows = store.list(columns=("id", *FIELDS), order="saved_at.desc,id.desc")
+    except StoreError as error:
+        st.error(str(error))
+        return
     if not rows:
         st.info("No saved predictions yet. Open Overview or run a Manual prediction to save one.")
         return
@@ -70,24 +55,24 @@ def render_prediction_history(store=None):
     for column in ("saved_at", "predicted_for"):
         history[column] = pd.to_datetime(history[column], utc=True, format="ISO8601").dt.tz_convert(LOCAL_TIMEZONE)
     history = history.sort_values(["saved_at", "id"], ascending=False)
-    history["saved_at"] = history["saved_at"].dt.floor("h")
-    hourly_results = history.drop_duplicates(subset="saved_at").copy()
-    hourly_results["prediction_date"] = hourly_results["predicted_for"].dt.strftime("%Y-%m-%d")
+    history["prediction_date"] = history["predicted_for"].dt.strftime("%Y-%m-%d")
+    hourly_results = history.assign(saved_at=history["saved_at"].dt.floor("h")).drop_duplicates(subset="saved_at")
     today = pd.Timestamp(datetime.now(timezone.utc)).tz_convert(LOCAL_TIMEZONE).normalize()
     end = today + pd.Timedelta(days=1)
     start = end - pd.Timedelta(days=COMPARISON_DAYS)
     recent = hourly_results["saved_at"].between(start, end, inclusive="left")
     # Use a UTC chart scale for Manila wall time so the axis is independent of the browser time zone.
     hourly_results["chart_time"] = hourly_results["saved_at"].dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    for column in ("saved_at", "predicted_for"):
-        hourly_results[column] = hourly_results[column].dt.strftime("%d %b %Y, %I:%M %p")
+    for results in (history, hourly_results):
+        for column in ("saved_at", "predicted_for"):
+            results[column] = results[column].dt.strftime("%d %b %Y, %I:%M %p")
     st.caption(f"Times shown in {LOCAL_TIMEZONE}")
 
     render_comparison(hourly_results.loc[recent, ["id", *FIELDS, "prediction_date", "chart_time"]].copy())
 
     st.subheader("Saved results")
     st.dataframe(
-        hourly_results[["prediction_date", *FIELDS]].rename(columns={"prediction_date": "Prediction date", **FIELDS}),
+        history[["prediction_date", *FIELDS]].rename(columns={"prediction_date": "Prediction date", **FIELDS}),
         hide_index=True,
     )
 
