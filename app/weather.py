@@ -216,7 +216,8 @@ def render_weather_dashboard(now, current, observed_at, hourly, daily, location_
     """)
 
 
-def render_weather(location=DEFAULT_LOCATION):
+def render_weather():
+    location = st.session_state.get("solar_weather_location", DEFAULT_LOCATION)
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         st.title("Weather", width="content")
         refresh = st.button("Refresh weather", key="refresh_daily_weather", icon=":material/refresh:")

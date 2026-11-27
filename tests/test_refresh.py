@@ -219,6 +219,27 @@ class RefreshTests(unittest.TestCase):
                 self.assertFalse(app.exception)
                 self.assertIn("Can’t find your location", app.warning[0].value)
                 self.assertEqual(app.session_state["solar_last_weather"][3:], (LATITUDE, LONGITUDE))
+
+                live.position = {"coordinates": [8.456, 124.631], "name": "Cagayan de Oro"}
+                with patch("weather.fetch_weather_outlook", return_value=()) as outlook, patch(
+                    "weather.render_weather_dashboard"
+                ) as dashboard:
+                    app.sidebar.button(key="solar_nav_Weather").click().run()
+                    self.assertFalse(app.exception)
+                    outlook.assert_called_once()
+                    self.assertEqual(outlook.call_args.args[1:], (8.456, 124.631))
+                    self.assertEqual(dashboard.call_args.kwargs["location_name"], "Cagayan de Oro")
+
+                # A running deployment may still have the original zero-argument renderers imported.
+                with patch("weather.render_weather", side_effect=lambda: None) as weather_page, patch(
+                    "forecast.render_forecast", side_effect=lambda: None
+                ) as forecast_page:
+                    app.run()
+                    self.assertFalse(app.exception)
+                    weather_page.assert_called_once_with()
+                    app.sidebar.button(key="solar_nav_Next-day forecast").click().run()
+                    self.assertFalse(app.exception)
+                    forecast_page.assert_called_once_with()
             st.cache_data.clear()
 
 

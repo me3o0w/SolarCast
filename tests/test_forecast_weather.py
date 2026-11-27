@@ -14,7 +14,7 @@ from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import forecast
-from live_location import DEFAULT_LOCATION
+from live_location import DEFAULT_LOCATION, WeatherLocation
 
 
 class ForecastWeatherTests(unittest.TestCase):
@@ -58,6 +58,14 @@ class ForecastWeatherTests(unittest.TestCase):
             self.assertEqual(len(app.exception), 0)
             self.assertIn("unavailable or incomplete", app.warning[0].value)
             database_request.assert_not_called()
+
+            fetch.side_effect = None
+            location = WeatherLocation((8.456, 124.631), "Cagayan de Oro")
+            app.session_state["solar_weather_location"] = location
+            app.run()
+            self.assertFalse(app.exception)
+            fetch.assert_called_with(day, *location.coordinates)
+            self.assertTrue(app.caption[0].value.startswith("Cagayan de Oro · "))
 
 
 if __name__ == "__main__":

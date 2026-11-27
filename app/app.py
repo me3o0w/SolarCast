@@ -274,6 +274,8 @@ with st.sidebar, st.container(key="solar_sidebar_layout"):
         render_appearance_switch()
         weather_location = render_live_location()
 
+# Keep the page calls compatible with renderers imported before a deployment update.
+st.session_state.solar_weather_location = weather_location
 pending_page = st.session_state.pop("solar_navigation_loading", None)
 with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page == page):
     if weather_location.unavailable and page in ("Overview", "Next-day forecast", "Weather"):
@@ -281,9 +283,9 @@ with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page 
     if page == "Overview":
         render_overview(weather_location)
     elif page == "Next-day forecast":
-        render_forecast(weather_location)
+        render_forecast()
     elif page == "Weather":
-        render_weather(weather_location)
+        render_weather()
     elif page == "Prediction history":
         render_prediction_history(prediction_store)
     elif page == "Manual prediction":

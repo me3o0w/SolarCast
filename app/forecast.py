@@ -73,7 +73,8 @@ def predict_forecast(payload, day, power_model, temperature_model, power_unit="k
     })
 
 
-def render_forecast(location=DEFAULT_LOCATION):
+def render_forecast():
+    location = st.session_state.get("solar_weather_location", DEFAULT_LOCATION)
     day = datetime.now(LOCAL_TIME).date() + timedelta(days=1)
     forecast_request = (day, *location.coordinates)
     st.title("Next-day forecast")
