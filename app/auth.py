@@ -1,15 +1,16 @@
-"""Email and password authentication for the Streamlit session."""
+"""Email and password authentication for SolarCast."""
 
 from base64 import urlsafe_b64encode
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import hmac
 import logging
 import os
 import re
 from secrets import token_urlsafe
-from time import time
+from threading import Lock
+from time import monotonic, time
 import tomllib
 from urllib.parse import urlsplit
 
@@ -18,10 +19,13 @@ import streamlit as st
 
 import loading as loading_ui
 import styles
+from browser_session import render_browser_session
 from supabase_store import SECRETS_PATH
 
 
 SESSION_KEY = "solar_auth_session"
+BROWSER_HANDLE_KEY = "solar_auth_browser_handle"
+BROWSER_SESSION_IDLE_SECONDS = 24 * 60 * 60
 RECOVERY_SESSION_KEY = "solar_password_recovery_session"
 RECOVERY_EMAIL_KEY = "solar_password_recovery_email"
 RECOVERY_UNCONFIRMED_KEY = "solar_password_recovery_unconfirmed"
@@ -43,6 +47,10 @@ class AuthReadTimeout(AuthError):
     """Supabase did not respond before the read deadline."""
 
 
+class AuthSessionExpired(AuthError):
+    """Supabase no longer accepts the session's refresh token."""
+
+
 @dataclass(frozen=True, repr=False)
 class AuthSession:
     email: str
@@ -50,6 +58,88 @@ class AuthSession:
     refresh_token: str
     expires_at: int
     pending_email: str | None = None
+
+
+@dataclass(repr=False)
+class _BrowserSession:
+    project_url: str
+    session: AuthSession
+    last_used: float
+    lock: Lock = field(default_factory=Lock)
+
+
+_browser_sessions: dict[str, _BrowserSession] = {}
+_browser_sessions_lock = Lock()
+
+
+def _remember_sign_in(auth, session):
+    handle = token_urlsafe(32)
+    now = monotonic()
+    with _browser_sessions_lock:
+        expired = [key for key, entry in _browser_sessions.items()
+                   if now - entry.last_used >= BROWSER_SESSION_IDLE_SECONDS]
+        for key in expired:
+            del _browser_sessions[key]
+        _browser_sessions[handle] = _BrowserSession(auth.project_url, session, now)
+    st.session_state[BROWSER_HANDLE_KEY] = handle
+    st.session_state[SESSION_KEY] = session
+    return handle
+
+
+def _get_browser_session(handle, *, project_url=None, touch=False):
+    with _browser_sessions_lock:
+        entry = _browser_sessions.get(handle)
+        if entry is None or (project_url is not None and entry.project_url != project_url):
+            return None
+        now = monotonic()
+        if now - entry.last_used >= BROWSER_SESSION_IDLE_SECONDS:
+            del _browser_sessions[handle]
+            return None
+        if touch:
+            entry.last_used = now
+        return entry
+
+
+def _forget_browser_session(auth, handle):
+    with _browser_sessions_lock:
+        entry = _browser_sessions.get(handle)
+        if entry is not None and entry.project_url == auth.project_url:
+            return _browser_sessions.pop(handle)
+    return None
+
+
+def _clear_sign_in(auth, handle):
+    entry = _forget_browser_session(auth, handle)
+    st.session_state.clear()
+    st.session_state[BROWSER_HANDLE_KEY] = ""
+    return entry
+
+
+def _restore_sign_in(auth, handle):
+    entry = _get_browser_session(handle, project_url=auth.project_url, touch=True)
+    if entry is None:
+        raise AuthSessionExpired
+    with entry.lock:
+        if _get_browser_session(handle, project_url=auth.project_url) is None:
+            raise AuthSessionExpired
+        if entry.session.expires_at <= time():
+            entry.session = auth.refresh(entry.session)
+            if _get_browser_session(handle, project_url=auth.project_url) is None:
+                raise AuthSessionExpired
+        return entry.session
+
+
+def _update_sign_in(auth, session, *, email_only=False):
+    handle = st.session_state.get(BROWSER_HANDLE_KEY)
+    entry = _get_browser_session(handle, project_url=auth.project_url)
+    if entry is None:
+        st.rerun()
+    with entry.lock:
+        if email_only:
+            session = replace(entry.session, email=session.email, pending_email=session.pending_email)
+        entry.session = session
+    st.session_state[SESSION_KEY] = session
+    return session
 
 
 def _auth_response_data(response):
@@ -127,6 +217,8 @@ class SupabaseAuth:
             raise AuthError("Too many sign-in attempts. Wait a moment and try again.")
         if response.status_code in (400, 422) and grant_type == "password":
             raise AuthError("Sign-in failed. Check your email and password and confirm your email address.")
+        if response.status_code in (400, 401, 403, 422) and grant_type == "refresh_token":
+            raise AuthSessionExpired
         if response.status_code != 200:
             raise AuthError("The sign-in service could not complete the request. Please try again.")
         return _session_from_data(_auth_response_data(response))
@@ -345,7 +437,10 @@ def configured_auth():
 
 def auth_session_needs_refresh():
     session = st.session_state.get(SESSION_KEY)
-    return session is not None and session.expires_at <= time()
+    if session is None:
+        return False
+    handle = st.session_state.get(BROWSER_HANDLE_KEY)
+    return session.expires_at <= time() or _get_browser_session(handle) is None
 
 
 def _render_reset_request(auth):
@@ -464,7 +559,8 @@ def _render_auth_form(auth):
             "Confirm your email to open the SolarCast welcome page."
         )
         return
-    st.session_state[SESSION_KEY] = session
+    _forget_browser_session(auth, st.session_state.get(BROWSER_HANDLE_KEY))
+    _remember_sign_in(auth, session)
     st.rerun()
 
 
@@ -493,7 +589,7 @@ def _accept_recovery_link(auth):
     return None
 
 
-def _render_password_reset(auth, recovery):
+def _render_password_reset(auth, recovery, handle):
     st.subheader("Reset password")
     st.text(recovery.email)
     with st.form("solar_reset_password", clear_on_submit=True):
@@ -513,9 +609,9 @@ def _render_password_reset(auth, recovery):
         return
 
     st.session_state.pop(RECOVERY_SESSION_KEY, None)
-    active = st.session_state.get(SESSION_KEY)
-    if active is not None and active.email.casefold() == recovery.email.casefold():
-        st.session_state.clear()
+    entry = _get_browser_session(handle, project_url=auth.project_url)
+    if entry is not None and entry.session.email.casefold() == recovery.email.casefold():
+        _clear_sign_in(auth, handle)
     st.session_state.solar_password_reset_complete = True
     st.rerun()
 
@@ -546,28 +642,40 @@ def require_sign_in():
         st.session_state.pop(RECOVERY_SESSION_KEY, None)
         recovery = None
         recovery_notice = "Your password reset session expired. Request a new reset email."
-    session_ended = False
-    session = st.session_state.get(SESSION_KEY)
-    if recovery is None and auth_session_needs_refresh():
+    requesting_reset = st.query_params.get("forgot_password") == "1"
+    handle = st.session_state.get(BROWSER_HANDLE_KEY)
+    if handle is None and (existing := st.session_state.get(SESSION_KEY)) is not None:
+        handle = _remember_sign_in(auth, existing)
+    browser_handle = render_browser_session(handle)
+    if handle is None:
+        handle = browser_handle
+
+    session_error = None
+    if handle and recovery is None and not requesting_reset and not (signup_notice or recovery_notice):
+        st.session_state[BROWSER_HANDLE_KEY] = handle
         try:
-            session = auth.refresh(session)
+            session = _restore_sign_in(auth, handle)
+        except AuthSessionExpired:
+            _clear_sign_in(auth, handle)
+            st.session_state.solar_auth_session_ended = True
+            st.rerun()
+        except AuthError as error:
+            session_error = str(error)
+        else:
             st.session_state[SESSION_KEY] = session
-        except AuthError:
-            st.session_state.clear()
-            session = None
-            session_ended = True
-    if recovery is None and session:
-        return auth, session
+            return auth, session
 
     styles.apply_auth_styles()
     with st.container(key="solar_auth_panel", width=420):
         returning_to_sign_in = st.query_params.pop(SIGN_IN_RETURN_QUERY, None) == "1"
-        requesting_reset = st.query_params.get("forgot_password") == "1"
         in_recovery = recovery is not None or requesting_reset
         if in_recovery:
             st.title("SolarCast", anchor=False)
-        if session_ended:
+        if st.session_state.pop("solar_auth_session_ended", False):
             st.warning("Your session ended. Please sign in again.")
+        if session_error:
+            st.error(session_error)
+            st.button("Retry session", key="solar_retry_session")
         notice = st.session_state.pop("solar_sign_out_notice", None)
         if notice:
             st.warning(notice)
@@ -578,7 +686,7 @@ def require_sign_in():
         if st.session_state.pop("solar_password_reset_complete", False):
             st.success("Password reset. Sign in with your new password.")
         if recovery is not None:
-            _render_password_reset(auth, recovery)
+            _render_password_reset(auth, recovery, handle)
         elif requesting_reset:
             opening = not st.session_state.get("solar_recovery_page_opened", False)
             st.session_state.solar_recovery_page_opened = True
@@ -594,7 +702,10 @@ def require_sign_in():
 
 def render_sign_out(auth, session, *, button_key="solar_sign_out"):
     if st.button("Sign out", key=button_key, icon=":material/logout:", width="stretch"):
-        st.session_state.clear()
+        entry = _clear_sign_in(auth, st.session_state.get(BROWSER_HANDLE_KEY))
+        if entry is not None:
+            with entry.lock:
+                session = entry.session
         try:
             auth.sign_out(session)
         except AuthError:
@@ -635,7 +746,7 @@ def _render_email_settings(auth, session):
             st.error(str(error))
 
     if session != previous:
-        st.session_state[SESSION_KEY] = session
+        session = _update_sign_in(auth, session, email_only=True)
     address.text(session.email)
     if session.email != previous.email:
         st.success("Account email updated.")
@@ -671,7 +782,7 @@ def render_profile(auth, session):
         else:
             try:
                 with st.spinner("Updating your password…"):
-                    st.session_state[SESSION_KEY] = auth.change_password(session, current, new)
+                    _update_sign_in(auth, auth.change_password(session, current, new))
             except AuthError as error:
                 st.error(str(error))
             else:

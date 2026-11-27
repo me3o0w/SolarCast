@@ -13,9 +13,9 @@ power and total energy production.
   kWh and the peak production hour, and exports the forecast as a CSV file.
 - **Manual prediction** lets you enter a date, time, solar irradiance, and air
   temperature. You can supply a panel temperature or let SolarCast estimate it.
-- **Prediction history** lets you compare Overview and manual predictions saved
-  to your account. **Power history** charts hourly averages from recorded plant
-  data included in the repository.
+- **Prediction history** compares Overview predictions saved to your account.
+  Saved manual runs appear under **Manual prediction**. **Power history** charts
+  hourly averages from recorded plant data included in the repository.
 - **Model performance** shows the power model's R², RMSE, and MAE on its test set.
 
 ## How it works

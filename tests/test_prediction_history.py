@@ -50,6 +50,7 @@ class PredictionHistoryTests(unittest.TestCase):
             self.assertTrue(call.args[1].endswith("/solarcast_account_predictions"))
             self.assertEqual(call.kwargs["headers"]["apikey"], "sb_publishable_test")
             self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer access")
+            self.assertEqual(call.kwargs["params"]["source"], "eq.Overview")
             self.assertNotIn("browser_key", call.kwargs["params"])
 
         chart = app.get("vega_lite_chart")[0].proto

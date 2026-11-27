@@ -1,10 +1,17 @@
 # SolarCast database
 
 Sign in with a Supabase account to open the SolarCast dashboard.
-**Prediction history** compares live Overview and manual predictions saved in
-Supabase for your account. Sign in to the same account on another device or
-browser to see your saved predictions.
+**Prediction history** shows saved Overview predictions. **Manual prediction**
+shows saved manual runs beneath the form. Supabase stores both histories for
+your account. Sign in to the same account on another device or browser to see
+your saved predictions.
 Next-day forecasts are available on screen and as CSV downloads.
+
+Refreshing a tab keeps you signed in while it can reach the same running
+SolarCast server and the session is valid. The tab stores a random identifier,
+and the server holds the Supabase tokens. Sign out to clear the session.
+SolarCast asks you to sign in again after a server restart or 24 hours without
+session activity. Multi-replica deployments need session affinity for refreshes.
 
 ## Connect a project
 

@@ -124,8 +124,15 @@ class RefreshTests(unittest.TestCase):
             sleep.assert_called_once()
             self.assertTrue(app.session_state["solar_intro_shown"])
 
-            app.button(key="solar_nav_About this").click().run()
+            app.button(key="solar_nav_About").click().run()
             self.assertEqual(len(app.exception), 0)
+            self.assertEqual(app.title[0].value, "About")
+            self.assertIn("Model performance", [heading.value for heading in app.subheader])
+            self.assertEqual(
+                {metric.label: metric.value for metric in app.metric},
+                {"R² Score": "0.5543", "RMSE": "216.02", "MAE": "81.31"},
+            )
+            self.assertNotIn("Model performance", [button.label for button in app.sidebar.button])
             page_open_keys = {first_open_key}
             for expected_saves in (3, 4):
                 sleep.reset_mock()

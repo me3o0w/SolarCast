@@ -21,7 +21,6 @@ from prediction_history import overview_hour, render_prediction_history, save_pr
 import loading as loading_ui
 import styles as theme_ui
 from manual_pred import render_manual_prediction
-from model_info import render_model_info
 from terms import render_terms
 from about import render_about
 from model_loader import model
@@ -45,12 +44,11 @@ NAVIGATION_GROUPS = (
         ("Prediction history", ":material/history:"),
         ("Manual prediction", ":material/tune:"),
         ("Power history", ":material/show_chart:"),
-        ("Model performance", ":material/analytics:"),
     )),
     ("solar_sidebar_information", (
         ("My Profile", ":material/account_circle:"),
         ("Terms and Conditions", ":material/gavel:"),
-        ("About this", ":material/info:"),
+        ("About", ":material/info:"),
     )),
 )
 
@@ -227,6 +225,8 @@ def toggle_sidebar_density():
 page = st.session_state.get("solar_page", "Overview")
 if page == "Forecast history":
     page = "Prediction history"
+elif page in ("Model performance", "About this"):
+    page = "About"
 if page not in {label for _, links in NAVIGATION_GROUPS for label, _ in links}:
     page = "Overview"
 st.session_state.solar_page = page
@@ -282,13 +282,12 @@ with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page 
         render_prediction_history(prediction_store)
     elif page == "Manual prediction":
         render_manual_prediction(prediction_store)
+        render_prediction_history(prediction_store, source="Manual prediction")
     elif page == "Power history":
         render_history()
-    elif page == "Model performance":
-        render_model_info()
     elif page == "My Profile":
         render_profile(auth, auth_session)
     elif page == "Terms and Conditions":
         render_terms()
-    elif page == "About this":
+    elif page == "About":
         render_about()

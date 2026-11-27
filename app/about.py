@@ -2,9 +2,11 @@
 
 import streamlit as st
 
+from model_info import render_model_info
+
 
 def render_about():
-    st.title("About this")
+    st.title("About")
     st.subheader("SolarCast")
     st.write(
         "SolarCast helps you explore solar power generation using weather data, "
@@ -22,7 +24,8 @@ def render_about():
     with history_column, st.container(border=True):
         st.subheader("Review and compare")
         st.markdown(
-            "- Compare saved predictions in Prediction history.\n"
+            "- Compare saved Overview runs in Prediction history.\n"
+            "- Find saved manual runs on the Manual prediction page.\n"
             "- Review recorded power history.\n"
             "- Check model performance and download next-day forecasts."
         )
@@ -33,3 +36,5 @@ def render_about():
         "temperature, and a Gradient Boosting Regression model estimates AC power."
     )
     st.caption("Forecasts are estimates, not measured output. See Terms and Conditions for usage details.")
+
+    render_model_info()

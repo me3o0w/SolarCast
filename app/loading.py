@@ -29,9 +29,8 @@ PAGE_LOADERS = {
     "Prediction history": ("archive", "◷", "Opening your saved predictions"),
     "Manual prediction": ("tuning", "⌘", "Preparing your prediction workspace"),
     "Power history": ("power", "ϟ", "Opening your generation history"),
-    "Model performance": ("metrics", "▥", "Preparing model performance"),
     "Terms and Conditions": ("terms", "▤", "Opening Terms and Conditions"),
-    "About this": ("about", "ⓘ", "Opening About SolarCast"),
+    "About": ("about", "ⓘ", "Opening About SolarCast"),
 }
 
 

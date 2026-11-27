@@ -146,14 +146,13 @@ class SupabaseStore:
             raise StoreError("The saved forecast could not be confirmed. Please retry.")
         return rows[0]["id"]
 
-    def list(self, *, columns=SUMMARY_COLUMNS, order="target_date.desc,weather_fetched_at.desc,id.desc"):
+    def list(self, *, columns=SUMMARY_COLUMNS, order="target_date.desc,weather_fetched_at.desc,id.desc", source=None):
+        params = {"select": ",".join(columns), "order": order, "limit": 500}
+        if source is not None:
+            params["source"] = f"eq.{source}"
         result = []
         while True:
-            rows = self.request("GET", {
-                "select": ",".join(columns),
-                "order": order,
-                "limit": 500, "offset": len(result),
-            })
+            rows = self.request("GET", {**params, "offset": len(result)})
             result.extend(rows)
             # A server may impose a page size smaller than the requested size.
             if not rows:

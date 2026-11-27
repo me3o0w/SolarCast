@@ -66,13 +66,20 @@ class ManualPredictionTests(unittest.TestCase):
             self.assertEqual(save.call_args.kwargs["source"], "Manual prediction")
             self.assertEqual(save.call_args.kwargs["predicted_for"].isoformat(), "2024-01-15T12:00:00+08:00")
             self.assertEqual(save.call_args.kwargs["power"], 500.)
-            self.assertIn("Saved to Prediction history.", [caption.value for caption in app.caption])
+            self.assertIn("Saved to Manual prediction history.", [caption.value for caption in app.caption])
 
     def test_saved_prediction_follows_the_account_across_sessions(self):
         entry_point = Path(manual_pred.__file__).with_name("app.py")
         auth = SupabaseAuth("https://example.supabase.co", "sb_publishable_test", redirect_url="http://localhost:8501")
         expires_at = int(current_time()) + 3600
-        saved_rows = []
+        previous_run = {
+            "predicted_for": "2024-01-15T04:00:00Z", "saved_at": "2024-01-15T04:00:00Z",
+            "sunlight": 600.0, "air_temperature": 30.0, "panel_temperature": 40.0,
+        }
+        saved_rows = [
+            dict(previous_run, id=1, source="Overview", predicted_power=275.0),
+            dict(previous_run, id=2, source="Manual prediction", predicted_power=400.0),
+        ]
 
         def request(method, url, *, headers, params, json, **kwargs):
             self.assertTrue(url.endswith("/solarcast_account_predictions"))
@@ -83,12 +90,16 @@ class ManualPredictionTests(unittest.TestCase):
                 self.assertNotIn("owner_id", json)
                 self.assertEqual(params["on_conflict"], "owner_id,snapshot_key")
                 self.assertIn("missing=default", headers["Prefer"])
-                saved_rows.append(dict(json, id=1, saved_at=datetime.now(timezone.utc).isoformat()))
-                return Mock(status_code=201, json=Mock(return_value=[{"id": 1}]))
+                saved_rows.append(dict(json, id=3, saved_at=datetime.now(timezone.utc).isoformat()))
+                return Mock(status_code=201, json=Mock(return_value=[{"id": 3}]))
             self.assertEqual(method, "GET")
             token = headers["Authorization"]
-            self.assertIn(token, {"Bearer renewed-token", "Bearer other-token"})
-            rows = saved_rows if token == "Bearer renewed-token" and params["offset"] == 0 else []
+            self.assertIn(token, {"Bearer original-token", "Bearer renewed-token", "Bearer other-token"})
+            source_filter = params["source"]
+            self.assertIn(source_filter, {"eq.Overview", "eq.Manual prediction"})
+            rows = []
+            if token != "Bearer other-token" and params["offset"] == 0:
+                rows = [row for row in saved_rows if f"eq.{row['source']}" == source_filter]
             return Mock(status_code=200, json=Mock(return_value=rows))
 
         with (
@@ -101,24 +112,31 @@ class ManualPredictionTests(unittest.TestCase):
             app.session_state[SESSION_KEY] = AuthSession("test@example.com", "original-token", "refresh", expires_at)
             app.session_state["solar_page"] = "Manual prediction"
             app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.dataframe[0].value["Predicted AC power"].tolist(), [400.0])
             app.button(key="manual_prediction_button").click().run()
             self.assertFalse(app.exception)
-            self.assertIn("Saved to Prediction history.", [caption.value for caption in app.caption])
-            self.assertEqual(len(saved_rows), 1)
+            self.assertIn("Saved to Manual prediction history.", [caption.value for caption in app.caption])
+            self.assertEqual(len(saved_rows), 3)
+            self.assertEqual(app.dataframe[0].value["Predicted AC power"].tolist(), [500.0, 400.0])
 
             new_session = AppTest.from_file(str(entry_point))
             new_session.session_state[SESSION_KEY] = AuthSession("test@example.com", "renewed-token", "refresh", expires_at)
-            new_session.session_state["solar_page"] = "Prediction history"
+            new_session.session_state["solar_page"] = "Manual prediction"
             new_session.run()
             self.assertFalse(new_session.exception)
-            self.assertEqual(new_session.dataframe[0].value["Predicted AC power"].tolist(), [500.0])
+            self.assertEqual(new_session.dataframe[0].value["Predicted AC power"].tolist(), [500.0, 400.0])
+            new_session.sidebar.button(key="solar_nav_Prediction history").click().run()
+            self.assertFalse(new_session.exception)
+            self.assertEqual(new_session.dataframe[0].value["Predicted AC power"].tolist(), [275.0])
 
             other_session = AppTest.from_file(str(entry_point))
             other_session.session_state[SESSION_KEY] = AuthSession("other@example.com", "other-token", "refresh", expires_at)
-            other_session.session_state["solar_page"] = "Prediction history"
+            other_session.session_state["solar_page"] = "Manual prediction"
             other_session.run()
             self.assertFalse(other_session.exception)
-            self.assertIn("No saved predictions yet", other_session.info[0].value)
+            self.assertEqual(other_session.info[0].value, "No saved manual predictions yet.")
+            self.assertFalse(other_session.dataframe)
 
     def test_negative_and_invalid_model_outputs(self):
         for output in (-10., float("nan")):

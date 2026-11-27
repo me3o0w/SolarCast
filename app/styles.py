@@ -16,12 +16,10 @@ PAGE_LOADING_CSS = """
 .sc-page-archive .sc-page-loader-bar i {animation-direction:reverse;}
 .sc-page-tuning .sc-page-loader-bar i {animation-delay:calc(var(--segment) * -.16s);}
 .sc-page-power .sc-page-loader-bar i {transform-origin:bottom;animation-name:sc-page-power;}
-.sc-page-metrics .sc-page-loader-bar i {animation-name:sc-page-metrics;animation-delay:calc(var(--segment) * -.22s);}
 .sc-page-terms .sc-page-loader-bar i {animation-delay:calc(var(--segment) * .08s);animation-duration:1.8s;}
 .sc-page-about .sc-page-loader-bar i {animation-delay:calc(var(--segment) * -.12s);animation-duration:2s;}
 @keyframes sc-page-segment {0%,100% {opacity:.15;} 45% {opacity:1;box-shadow:0 0 8px var(--sc-loader-glow);}}
 @keyframes sc-page-power {0%,100% {opacity:.3;transform:scaleY(.3);} 50% {opacity:1;transform:scaleY(1);}}
-@keyframes sc-page-metrics {0%,100% {opacity:.25;transform:scaleY(.5);} 50% {opacity:1;transform:scaleY(1);}}
 @keyframes sc-page-float {50% {transform:translateY(-5px);}}
 @media (prefers-reduced-motion:reduce) {
  .sc-page-loader-icon,.sc-page-loader-bar i {animation:none;}

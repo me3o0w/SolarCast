@@ -40,15 +40,22 @@ def save_prediction(store, *, source, predicted_for, power, sunlight, ambient, m
     return True
 
 
-def render_prediction_history(store):
-    st.title("Prediction history")
+def render_prediction_history(store, *, source="Overview"):
+    is_manual = source == "Manual prediction"
+    if is_manual:
+        st.subheader("Manual prediction history")
+    else:
+        st.title("Prediction history")
     try:
-        rows = store.list(columns=("id", *FIELDS), order="saved_at.desc,id.desc")
+        rows = store.list(columns=("id", *FIELDS), order="saved_at.desc,id.desc", source=source)
     except StoreError as error:
         st.error(str(error))
         return
     if not rows:
-        st.info("No saved predictions yet. Open Overview or run a Manual prediction to save one.")
+        st.info(
+            "No saved manual predictions yet." if is_manual
+            else "No saved Overview predictions yet. Open Overview to save one."
+        )
         return
 
     history = pd.DataFrame(rows)

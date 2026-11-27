@@ -7,7 +7,7 @@ import streamlit as st
 
 def render_model_info():
 
-    st.header("🧠 SolarCast ML Model")
+    st.subheader("Model performance")
 
     st.write(
         "Gradient Boosting Regression"

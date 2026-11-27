@@ -79,4 +79,4 @@ def render_manual_prediction(store=None):
         predicted_for=datetime.combine(prediction_date, prediction_time, timezone(timedelta(hours=8))),
         power=prediction, sunlight=sunlight, ambient=ambient, module=module,
     ):
-        st.caption("Saved to Prediction history.")
+        st.caption("Saved to Manual prediction history.")
