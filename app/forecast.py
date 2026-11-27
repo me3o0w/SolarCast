@@ -7,7 +7,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from config import FORECAST_API_URL, LATITUDE, LOCAL_TIME, LONGITUDE, WEATHER_LOCATION_NAME
+from config import FORECAST_API_URL, LOCAL_TIME
+from live_location import DEFAULT_LOCATION
 from loading import PageLoading
 from model_loader import model, module_temp_model
 from weather_client import get_weather_json
@@ -72,10 +73,11 @@ def predict_forecast(payload, day, power_model, temperature_model, power_unit="k
     })
 
 
-def render_forecast():
+def render_forecast(location=DEFAULT_LOCATION):
     day = datetime.now(LOCAL_TIME).date() + timedelta(days=1)
+    forecast_request = (day, *location.coordinates)
     st.title("Next-day forecast")
-    st.caption(f"{WEATHER_LOCATION_NAME} · {day:%A, %d %B %Y}")
+    st.caption(f"{location.label} · {day:%A, %d %B %Y}")
     with st.container(border=True):
         st.subheader("Forecast settings")
         settings, refresh = st.columns([3, 1], vertical_alignment="bottom")
@@ -93,13 +95,13 @@ def render_forecast():
     try:
         with loading:
             if refresh_requested:
-                fetch_forecast.clear()
-            payload, fetched = fetch_forecast(day, LATITUDE, LONGITUDE)
+                fetch_forecast.clear(*forecast_request)
+            payload, fetched = fetch_forecast(*forecast_request)
             forecast = predict_forecast(payload, day, model, module_temp_model, unit)
-            st.session_state.solar_last_forecast = (day, LATITUDE, LONGITUDE, payload, fetched)
+            st.session_state.solar_last_forecast = (*forecast_request, payload, fetched)
     except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
         recent = st.session_state.get("solar_last_forecast")
-        if (recent is None or recent[:3] != (day, LATITUDE, LONGITUDE) or
+        if (recent is None or recent[:3] != forecast_request or
                 not timedelta(0) <= datetime.now(LOCAL_TIME) - datetime.fromisoformat(recent[4]) <= timedelta(hours=2)):
             st.warning("Tomorrow's forecast is unavailable or incomplete. Please refresh or try again later.")
             return

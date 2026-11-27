@@ -1,7 +1,7 @@
 """Current conditions, hourly outlook, and seven-day weather for SolarCast."""
 
 from base64 import b64encode
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from html import escape
 from math import isfinite
 from pathlib import Path
@@ -9,11 +9,11 @@ from pathlib import Path
 import requests
 import streamlit as st
 
-from config import FORECAST_API_URL, LATITUDE, LONGITUDE, WEATHER_LOCATION_NAME
+from config import FORECAST_API_URL, LOCAL_TIME
+from live_location import DEFAULT_LOCATION
 from weather_client import get_weather_json
 
 
-LOCAL_TIME = timezone(timedelta(hours=8))
 FORECAST_DAYS = 7
 CURRENT_FIELDS = ("temperature_2m", "apparent_temperature", "weather_code", "is_day", "wind_speed_10m")
 HOURLY_FIELDS = ("weather_code", "is_day", "temperature_2m", "precipitation_probability", "uv_index")
@@ -145,7 +145,7 @@ def daily_row(date, entry, today):
     )
 
 
-def render_weather_dashboard(now, current, observed_at, hourly, daily):
+def render_weather_dashboard(now, current, observed_at, hourly, daily, location_name):
     current_hour = now.replace(minute=0, second=0, microsecond=0)
     next_hour = current_hour + timedelta(hours=1)
     current_hour_weather = hourly.get(current_hour.strftime("%Y-%m-%dT%H:%M"), {})
@@ -178,7 +178,7 @@ def render_weather_dashboard(now, current, observed_at, hourly, daily):
                     <section class="sc-wx-card sc-wx-current{night_class}" aria-labelledby="sc-wx-location">
                         <div class="sc-wx-current-copy">
                             <p class="sc-wx-date">{now:%A, %b} {now.day}</p>
-                            <h2 id="sc-wx-location">{escape(WEATHER_LOCATION_NAME)}</h2>
+                            <h2 id="sc-wx-location">{escape(location_name)}</h2>
                             <p class="sc-wx-temperature">{current_temp}<span>°C</span></p>
                             <p class="sc-wx-condition">{condition}</p>
                         </div>
@@ -216,13 +216,13 @@ def render_weather_dashboard(now, current, observed_at, hourly, daily):
     """)
 
 
-def render_weather():
+def render_weather(location=DEFAULT_LOCATION):
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         st.title("Weather", width="content")
         refresh = st.button("Refresh weather", key="refresh_daily_weather", icon=":material/refresh:")
 
     now = datetime.now(LOCAL_TIME)
-    forecast_request = (now.date(), LATITUDE, LONGITUDE)
+    forecast_request = (now.date(), *location.coordinates)
     if refresh:
         fetch_weather_outlook.clear(*forecast_request)
 
@@ -230,7 +230,7 @@ def render_weather():
         with st.spinner("Checking the weather forecast..."):
             outlook = fetch_weather_outlook(*forecast_request)
     except (requests.RequestException, ValueError, KeyError, TypeError):
-        st.warning(f"Weather is unavailable for {WEATHER_LOCATION_NAME}. Try Refresh weather again in a moment.")
+        st.warning(f"Weather is unavailable for {location.label}. Try Refresh weather again in a moment.")
         return
 
-    render_weather_dashboard(now, *outlook)
+    render_weather_dashboard(now, *outlook, location_name=location.label)

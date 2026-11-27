@@ -32,6 +32,11 @@
     padding: 16px 13px;
 }
 
+[data-testid="stApp"]:has(.st-key-solar_sidebar_layout) {
+    --sc-icon-hue: 214;
+    --sc-icon-size: 28px;
+}
+
 .st-key-solar_sidebar_layout {
     min-height: calc(100dvh - 58px);
     gap: 9px !important;
@@ -79,6 +84,19 @@
     border-top: 1px solid var(--sc-sidebar-border);
 }
 
+.st-key-solar_sidebar_predictions {
+    --sc-icon-hue: 174;
+}
+
+.st-key-solar_sidebar_information,
+.st-key-solar_sidebar_appearance {
+    --sc-icon-hue: 244;
+}
+
+.st-key-solar_sign_out {
+    --sc-icon-hue: 10;
+}
+
 .st-key-solar_sidebar_layout > [data-testid="stLayoutWrapper"]:has(.st-key-solar_sidebar_appearance) {
     margin-top: auto;
     flex-shrink: 0;
@@ -109,6 +127,7 @@
 }
 
 .st-key-solar_sidebar_layout [data-testid="stButton"] button[kind="primary"] {
+    --sc-icon-hue: 37;
     color: var(--sc-sidebar-accent);
     background: var(--sc-sidebar-selected);
     box-shadow: inset 3px 0 var(--sc-sidebar-accent);
@@ -119,11 +138,44 @@
     outline-offset: -2px;
 }
 
-.st-key-solar_sidebar_layout :is([data-testid="stIconMaterial"], .sc-appearance-icon) {
-    flex: 0 0 22px;
-    width: 22px;
+.st-key-solar_sidebar_layout button [data-has-shortcut] > span:has(> [data-testid="stIconMaterial"]) {
+    flex: 0 0 var(--sc-icon-size);
+    width: var(--sc-icon-size);
+    height: var(--sc-icon-size);
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stIconMaterial"], .sc-appearance-icon),
+[data-testid="stApp"]:has(.st-key-solar_sidebar_layout)
+:is([data-testid="stExpandSidebarButton"], [data-testid="stSidebarHeader"] button) [data-testid="stIconMaterial"] {
+    --sc-icon-rim: light-dark(hsl(var(--sc-icon-hue) 47% 66%), hsl(var(--sc-icon-hue) 53% 24%));
+    --sc-icon-shadow: light-dark(#203b5840, #040a1680);
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 var(--sc-icon-size);
+    width: var(--sc-icon-size);
+    height: var(--sc-icon-size);
+    border: 1px solid light-dark(hsl(var(--sc-icon-hue) 49% 74%), hsl(var(--sc-icon-hue) 44% 56%));
+    border-radius: 8px;
+    background:
+        radial-gradient(ellipse at 20% 0%, light-dark(#ffffffd9, #ffffff48), transparent 66%),
+        linear-gradient(155deg,
+            light-dark(hsl(var(--sc-icon-hue) 85% 93%), hsl(var(--sc-icon-hue) 48% 49%)),
+            light-dark(hsl(var(--sc-icon-hue) 68% 79%), hsl(var(--sc-icon-hue) 56% 32%)));
+    box-shadow: inset 0 1px 0 light-dark(#fffd, #fff6), 0 2px 0 var(--sc-icon-rim),
+        0 3px 5px var(--sc-icon-shadow);
+    color: light-dark(hsl(var(--sc-icon-hue) 64% 27%), hsl(var(--sc-icon-hue) 84% 97%));
+    text-shadow: 0 1px 0 light-dark(#fff9, #0d1734c9), 0 2px 2px var(--sc-icon-shadow);
     text-align: center;
-    font-size: 1.2rem;
+    font-size: 1.1rem;
+    line-height: 1;
+    transform: translateY(-1px);
+}
+
+.st-key-solar_sidebar_layout :is([data-testid="stButton"] button, .sc-appearance-toggle):active
+:is([data-testid="stIconMaterial"], .sc-appearance-icon) {
+    box-shadow: inset 0 1px 0 light-dark(#fffd, #fff6), 0 1px 0 var(--sc-icon-rim);
+    transform: none;
 }
 
 .st-key-solar_sidebar_layout [data-testid="stButton"] button p {
@@ -138,8 +190,12 @@
     gap: 8px;
 }
 
-.sc-appearance-icon {
-    line-height: 1;
+.st-key-solar_sidebar_layout .sc-location-status {
+    margin: 0;
+    padding: 0 10px 4px;
+    color: var(--sc-sidebar-text);
+    font-size: .75rem;
+    line-height: 1.4;
 }
 
 .st-key-solar_sidebar_density [data-testid="stButton"] button {
@@ -151,6 +207,10 @@
 
 .st-key-solar_sidebar_density [data-testid="stButton"] button > div {
     justify-content: center;
+}
+
+.st-key-solar_sidebar_density button [data-has-shortcut] {
+    column-gap: 0;
 }
 
 .st-key-solar_sidebar_density button p {
@@ -212,6 +272,10 @@ html[data-solarcast-theme-switching] [data-testid="stMainMenuPopover"] {
         justify-content: center;
     }
 
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact) button [data-has-shortcut] {
+        column-gap: 0;
+    }
+
     .st-key-solar_sidebar_layout:has(.sc-brand-compact)
     :is([data-testid="stButton"] button p, .sc-appearance-label) {
         position: absolute;
@@ -220,6 +284,10 @@ html[data-solarcast-theme-switching] [data-testid="stMainMenuPopover"] {
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
+    }
+
+    .st-key-solar_sidebar_layout:has(.sc-brand-compact) .sc-location-status {
+        display: none;
     }
 }
 

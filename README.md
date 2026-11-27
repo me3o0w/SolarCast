@@ -1,14 +1,22 @@
 # SolarCast
 
 SolarCast is a Streamlit app that uses Open-Meteo weather data and machine
-learning to estimate solar power for Cabadbaran City, Philippines. It shows
-estimated output under current conditions and forecasts the next day's hourly
-power and total energy production.
+learning to estimate solar power for your device location. It shows current
+output estimates and forecasts the next day's hourly power and total energy
+production.
 
 ## Features
 
 - **Overview and Weather** show the current solar generation estimate, local
   weather conditions, and the inputs used for the power prediction.
+- SolarCast requests your device location when the dashboard opens. Allow
+  browser access to see your city or locality in Overview, Weather, and Next-day
+  forecast as your device moves. SolarCast shares rounded coordinates with
+  BigDataCloud for the place name and Open-Meteo for weather. If the place name
+  is unavailable, SolarCast shows the coordinates. Live location works on HTTPS
+  or localhost. When your location is unavailable, SolarCast displays
+  **Can’t find your location** and shows weather for Cabadbaran City,
+  Philippines. Times are shown in Philippine Time (PHT).
 - **Next-day forecast** charts hourly power in kW, summarizes daily energy in
   kWh and the peak production hour, and exports the forecast as a CSV file.
 - **Manual prediction** lets you enter a date, time, solar irradiance, and air

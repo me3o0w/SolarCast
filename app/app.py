@@ -12,7 +12,8 @@ import streamlit as st
 
 from auth import auth_session_needs_refresh, render_profile, render_sign_out, require_sign_in
 from appearance import render_appearance_switch
-from config import LATITUDE, LOCAL_TIME, LONGITUDE, REFRESH_INTERVAL, WEATHER_LOCATION_NAME
+from config import LOCAL_TIME, REFRESH_INTERVAL
+from live_location import render_live_location
 from weather_client import get_current_conditions
 from history import render_history
 from forecast import render_forecast
@@ -93,19 +94,20 @@ def render_power_panel(now, output, status):
     )
 
 
-def refresh_outlook():
+def refresh_outlook(coordinates):
     st.session_state.solar_refresh_requested = True
-    fetch_weather.clear(LATITUDE, LONGITUDE)
+    fetch_weather.clear(*coordinates)
 
 
 @st.fragment(run_every=REFRESH_INTERVAL)
-def render_overview():
+def render_overview(location):
     if auth_session_needs_refresh():
         st.rerun()
+    coordinates = location.coordinates
     with st.container(key="overview_actions", horizontal=True, horizontal_alignment="right"):
-        st.button("Refresh outlook", icon=":material/refresh:", key="refresh_weather", on_click=refresh_outlook)
+        st.button("Refresh outlook", icon=":material/refresh:", key="refresh_weather",
+                  on_click=refresh_outlook, args=(coordinates,))
     now = datetime.now(LOCAL_TIME)
-    location = (LATITUDE, LONGITUDE)
     conditions = None
     using_recent_weather = False
     show_refresh = st.session_state.pop("solar_refresh_requested", False)
@@ -116,11 +118,11 @@ def render_overview():
         SolarLoading(minimum_duration=12.0, enabled=show_intro and not show_refresh) as loading,
     ):
         try:
-            conditions = fetch_weather(*location)
-            st.session_state.solar_last_weather = (*conditions, *location)
+            conditions = fetch_weather(*coordinates)
+            st.session_state.solar_last_weather = (*conditions, *coordinates)
         except (requests.RequestException, ValueError, KeyError, TypeError):
             recent = st.session_state.get("solar_last_weather")
-            if (recent is not None and recent[3:] == location and
+            if (recent is not None and recent[3:] == coordinates and
                     timedelta(0) <= datetime.now(timezone.utc) - recent[2] <= timedelta(minutes=15)):
                 conditions = recent[:3]
                 using_recent_weather = True
@@ -151,8 +153,9 @@ def render_overview():
             loading.update(3)
     if conditions is None:
         render_power_panel(now, "—", "Waiting for current weather")
-        st.warning(f"Current weather is unavailable for {WEATHER_LOCATION_NAME}. Try again or use Manual prediction.")
-        st.button("Retry weather", icon=":material/refresh:", key="retry_weather", on_click=refresh_outlook)
+        st.warning(f"Current weather is unavailable for {location.label}. Try again or use Manual prediction.")
+        st.button("Retry weather", icon=":material/refresh:", key="retry_weather",
+                  on_click=refresh_outlook, args=(coordinates,))
         return
     if power < 300:
         status = "Low generation"
@@ -202,7 +205,7 @@ def render_overview():
     )
     st.markdown(
         f'<div class="sc-readings">{rows}</div>'
-        f'<p class="sc-source">Weather: Open-Meteo · {escape(WEATHER_LOCATION_NAME)} · '
+        f'<p class="sc-source">Weather: Open-Meteo · {escape(location.label)} · '
         f'Checked {retrieved:%I:%M %p} PHT · Estimated power and module temperature</p>',
         unsafe_allow_html=True,
     )
@@ -269,15 +272,18 @@ with st.sidebar, st.container(key="solar_sidebar_layout"):
     render_sign_out(auth, auth_session)
     with st.container(key="solar_sidebar_appearance"):
         render_appearance_switch()
+        weather_location = render_live_location()
 
 pending_page = st.session_state.pop("solar_navigation_loading", None)
 with PageLoading(page, enabled=page in loading_ui.PAGE_LOADERS and pending_page == page):
+    if weather_location.unavailable and page in ("Overview", "Next-day forecast", "Weather"):
+        st.warning(f"Can’t find your location. Showing weather for {weather_location.label}.")
     if page == "Overview":
-        render_overview()
+        render_overview(weather_location)
     elif page == "Next-day forecast":
-        render_forecast()
+        render_forecast(weather_location)
     elif page == "Weather":
-        render_weather()
+        render_weather(weather_location)
     elif page == "Prediction history":
         render_prediction_history(prediction_store)
     elif page == "Manual prediction":

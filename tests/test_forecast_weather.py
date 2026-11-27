@@ -14,6 +14,7 @@ from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import forecast
+from live_location import DEFAULT_LOCATION
 
 
 class ForecastWeatherTests(unittest.TestCase):
@@ -42,7 +43,7 @@ class ForecastWeatherTests(unittest.TestCase):
             app.button(key="refresh_forecast").click().run()
             self.assertEqual(len(app.exception), 0)
             loader.assert_called_once_with("Next-day forecast", message="Refreshing tomorrow’s solar outlook")
-            fetch.clear.assert_called_once()
+            fetch.clear.assert_called_once_with(day, *DEFAULT_LOCATION.coordinates)
             delay.assert_called_once()
 
             fetch.side_effect = requests.Timeout()
@@ -52,7 +53,7 @@ class ForecastWeatherTests(unittest.TestCase):
             self.assertEqual(app.session_state["solar_last_forecast"][4], fetched)
 
             expired = datetime.now(forecast.LOCAL_TIME) - timedelta(hours=3)
-            app.session_state["solar_last_forecast"] = (day, forecast.LATITUDE, forecast.LONGITUDE, payload, expired.isoformat())
+            app.session_state["solar_last_forecast"] = (day, *DEFAULT_LOCATION.coordinates, payload, expired.isoformat())
             app.button(key="refresh_forecast").click().run()
             self.assertEqual(len(app.exception), 0)
             self.assertIn("unavailable or incomplete", app.warning[0].value)

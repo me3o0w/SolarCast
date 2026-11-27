@@ -194,6 +194,31 @@ class RefreshTests(unittest.TestCase):
             app.run()
             self.assertFalse(app.exception)
             self.assertEqual(save.call_count, 6)
+
+            # A location update and a manual refresh both use the current device coordinates.
+            live = SimpleNamespace(position={"coordinates": [8.612, 124.812], "name": "Jasaan"})
+            with patch("live_location._location_control", return_value=live):
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertEqual(app.session_state["solar_last_weather"][3:], (8.612, 124.812))
+                self.assertTrue(any("Jasaan" in item.value for item in app.markdown))
+
+                live.position = {"coordinates": [8.456, 124.631]}
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertEqual(app.session_state["solar_last_weather"][3:], (8.456, 124.631))
+                self.assertTrue(any("8.456°, 124.631°" in item.value for item in app.markdown))
+                calls = get.call_count
+                app.button(key="refresh_weather").click().run()
+                self.assertEqual(get.call_count, calls + 1)
+                params = get.call_args.kwargs["params"]
+                self.assertEqual((params["latitude"], params["longitude"]), (8.456, 124.631))
+
+                live.position = {"unavailable": True}
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertIn("Can’t find your location", app.warning[0].value)
+                self.assertEqual(app.session_state["solar_last_weather"][3:], (LATITUDE, LONGITUDE))
             st.cache_data.clear()
 
 
