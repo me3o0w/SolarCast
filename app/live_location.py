@@ -18,17 +18,17 @@ DEFAULT_LOCATION = WeatherLocation((LATITUDE, LONGITUDE), WEATHER_LOCATION_NAME)
 _location_control = st.components.v2.component(
     "solarcast_live_location",
     isolate_styles=False,
-    html='<p class="sc-location-status" role="status"></p>',
+    html='<span class="sc-location-tracker" hidden></span>',
     js="""
     const mountedControls = new WeakMap();
     const geocodingUrl = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 
-    export default function ({ parentElement, data, setStateValue }) {
+    export default function ({ parentElement, setStateValue }) {
         // Streamlit can re-execute the renderer while the same control stays mounted.
         const mounted = mountedControls.get(parentElement);
         if (mounted) return mounted;
 
-        const status = parentElement.querySelector(".sc-location-status");
+        const anchor = parentElement.querySelector(".sc-location-tracker");
         let watchId = null;
         let position = null;
         let placeRequest = null;
@@ -43,18 +43,15 @@ _location_control = st.components.v2.component(
             placeRequest?.abort();
             position = { unavailable: true };
             setStateValue("position", position);
-            status.textContent = data.fallbackName;
         }
 
-        async function showPlace(coordinates) {
+        async function resolvePlaceName(coordinates) {
             placeRequest?.abort();
             const request = new AbortController();
             placeRequest = request;
             const [latitude, longitude] = coordinates;
-            const coordinateLabel = `${latitude.toFixed(3)}°, ${longitude.toFixed(3)}°`;
             position = { coordinates };
             setStateValue("position", position);
-            status.textContent = "Finding place name…";
 
             const query = new URLSearchParams({ latitude, longitude, localityLanguage: "en" });
             const timeout = setTimeout(() => request.abort(), 4000);
@@ -75,12 +72,10 @@ _location_control = st.components.v2.component(
                 if (placeRequest === request) placeRequest = null;
             }
 
-            if (position?.coordinates !== coordinates || !status.isConnected) return;
-            if (name) {
+            if (name && position?.coordinates === coordinates && anchor.isConnected) {
                 position = { coordinates, name };
                 setStateValue("position", position);
             }
-            status.textContent = name || coordinateLabel;
         }
 
         function startLocation() {
@@ -102,7 +97,7 @@ _location_control = st.components.v2.component(
                         // Ignore movement under about 220 m to limit weather requests from GPS jitter.
                         if (Math.hypot(latitudeChange, longitudeChange * longitudeScale) < 0.002) return;
                     }
-                    void showPlace(next);
+                    void resolvePlaceName(next);
                 },
                 ({ code }) => {
                     if (watchId !== id) return;
@@ -112,12 +107,11 @@ _location_control = st.components.v2.component(
                 { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 },
             );
             watchId = id;
-            status.textContent = "Finding your location. BigDataCloud looks up the place name using your coordinates.";
         }
 
         const cleanup = () => {
             // Streamlit can clean up a superseded render while the sidebar is still mounted.
-            if (status.isConnected) return;
+            if (anchor.isConnected) return;
             clearWatch();
             placeRequest?.abort();
             mountedControls.delete(parentElement);
@@ -132,8 +126,7 @@ _location_control = st.components.v2.component(
 
 def render_live_location() -> WeatherLocation:
     result = _location_control(
-        key="solar_live_location", data={"fallbackName": DEFAULT_LOCATION.label},
-        default={"position": None}, on_position_change=lambda: None,
+        key="solar_live_location", default={"position": None}, on_position_change=lambda: None,
     )
     position = result.position
     if not isinstance(position, dict):

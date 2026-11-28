@@ -190,12 +190,8 @@
     gap: 8px;
 }
 
-.st-key-solar_sidebar_layout .sc-location-status {
-    margin: 0;
-    padding: 0 10px 4px;
-    color: var(--sc-sidebar-text);
-    font-size: .75rem;
-    line-height: 1.4;
+.st-key-solar_sidebar_appearance [data-testid="stElementContainer"]:has(.sc-location-tracker) {
+    display: none;
 }
 
 .st-key-solar_sidebar_density [data-testid="stButton"] button {
@@ -284,10 +280,6 @@ html[data-solarcast-theme-switching] [data-testid="stMainMenuPopover"] {
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
-    }
-
-    .st-key-solar_sidebar_layout:has(.sc-brand-compact) .sc-location-status {
-        display: none;
     }
 }
 

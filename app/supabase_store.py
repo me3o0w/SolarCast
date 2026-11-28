@@ -28,6 +28,23 @@ class StoreError(RuntimeError):
     """A safe-to-display configuration or storage error, without credentials."""
 
 
+def server_key_headers(key):
+    headers = {"apikey": key}
+    if key.startswith("sb_secret_"):
+        return headers
+
+    # Legacy service-role JWTs need the Authorization header as well.
+    try:
+        payload = key.split(".")[1]
+        role = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["role"]
+    except (ValueError, IndexError, KeyError, TypeError):
+        raise StoreError("Use a Supabase secret key or legacy service_role key on the server.") from None
+    if role != "service_role":
+        raise StoreError("Use a server secret key; a public key cannot access forecast history.")
+    headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
 def configured_store(*, browser_key=None):
     """Use Supabase when configured; incomplete configuration must never fall back."""
     settings = {}
@@ -68,16 +85,8 @@ class SupabaseStore:
             if not key.startswith("sb_publishable_") or not access_token:
                 raise StoreError("Account history requires a publishable key and an active sign-in.")
             self.headers["Authorization"] = f"Bearer {access_token}"
-        elif not key.startswith("sb_secret_"):
-            # Legacy service-role JWTs need the Authorization header as well.
-            try:
-                payload = key.split(".")[1]
-                role = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["role"]
-            except (ValueError, IndexError, KeyError, TypeError):
-                raise StoreError("Use a Supabase secret key or legacy service_role key on the server.") from None
-            if role != "service_role":
-                raise StoreError("Use a server secret key; a public key cannot access forecast history.")
-            self.headers["Authorization"] = f"Bearer {key}"
+        else:
+            self.headers.update(server_key_headers(key))
 
     def request(self, method, params, payload=None, prefer=None):
         if self.browser_key is not None:
