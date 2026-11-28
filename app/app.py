@@ -61,22 +61,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="auto",
 )
-@st.cache_resource(show_spinner=False)
-def probe_default_weather():
-    try:
-        get_current_conditions()
-        LOGGER.warning("Cloud weather probe succeeded for the default location.")
-    except (requests.RequestException, ValueError, KeyError, TypeError) as error:
-        response = getattr(error, "response", None)
-        reason = getattr(error.args[0], "reason", None) if error.args else None
-        LOGGER.warning(
-            "Cloud weather probe failed (%s, HTTP status %s, network reason %s).",
-            type(error).__name__, response.status_code if response is not None else "unavailable",
-            type(reason).__name__ if reason is not None else "unavailable",
-        )
-
-
-probe_default_weather()
 apply_styles()
 auth, auth_session = require_sign_in()
 prediction_store = SupabaseStore(
