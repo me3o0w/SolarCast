@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from html import escape
 from importlib import reload
+from logging import getLogger
 from math import isfinite
 from uuid import uuid4
 
@@ -33,6 +34,7 @@ SolarLoading = reload(loading_ui).SolarLoading
 PageLoading = loading_ui.PageLoading
 apply_styles = reload(theme_ui).apply_styles
 
+LOGGER = getLogger(__name__)
 LOGO_PATH = Path(__file__).with_name("logo.png")
 LOGO_DATA = b64encode(LOGO_PATH.read_bytes()).decode("ascii")
 NAVIGATION_GROUPS = (
@@ -120,7 +122,12 @@ def render_overview(location):
         try:
             conditions = fetch_weather(*coordinates)
             st.session_state.solar_last_weather = (*conditions, *coordinates)
-        except (requests.RequestException, ValueError, KeyError, TypeError):
+        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+            response = getattr(error, "response", None)
+            LOGGER.warning(
+                "Current weather request failed (%s, HTTP status %s).",
+                type(error).__name__, response.status_code if response is not None else "unavailable",
+            )
             recent = st.session_state.get("solar_last_weather")
             if (recent is not None and recent[3:] == coordinates and
                     timedelta(0) <= datetime.now(timezone.utc) - recent[2] <= timedelta(minutes=15)):
