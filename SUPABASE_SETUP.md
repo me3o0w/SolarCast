@@ -7,10 +7,6 @@ your account. Sign in to the same account on another device or browser to see
 your saved predictions.
 Next-day forecasts are available on screen and as CSV downloads.
 
-Use **My Profile → Delete account** to permanently delete your account and its
-saved prediction and forecast history. Confirm the deletion with your current
-password. SolarCast returns you to sign-in when the deletion succeeds.
-
 Refreshing a tab keeps you signed in while it can reach the same running
 SolarCast server and the session is valid. The tab stores a random identifier,
 and the server holds the Supabase tokens. Sign out to clear the session.
@@ -31,8 +27,7 @@ and its migrations have been applied.
 2. Apply the SQL files in `supabase/migrations/` in filename order in the project's SQL editor.
 3. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml`. Set
    `url` and `publishable_key` to enable sign-in and account prediction history.
-   Set `secret_key` in the server's secrets file or `SUPABASE_SECRET_KEY` in the
-   server environment to enable account deletion and shared archive maintenance.
+   Set `secret_key` if you use the shared archive maintenance commands.
 4. Set `auth_redirect_url` to the app's public HTTPS URL when deploying. For local
    development the default is `http://localhost:8501`. In Supabase Auth URL
    Configuration, set the Site URL to the deployed app URL. If testing on a

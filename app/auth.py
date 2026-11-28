@@ -13,16 +13,14 @@ from threading import Lock
 from time import monotonic, time
 import tomllib
 from urllib.parse import urlsplit
-from uuid import UUID
 
 import requests
 import streamlit as st
-from streamlit.errors import StreamlitSecretNotFoundError
 
 import loading as loading_ui
 import styles
 from browser_session import render_browser_session
-from supabase_store import SECRETS_PATH, StoreError, server_key_headers
+from supabase_store import SECRETS_PATH
 
 
 SESSION_KEY = "solar_auth_session"
@@ -35,7 +33,6 @@ RECOVERY_QUERY = "solar_recovery"
 SIGNUP_QUERY = "solar_signup"
 SIGNUP_CONFIRMED_KEY = "solar_signup_confirmed"
 SIGN_IN_RETURN_QUERY = "back_to_sign_in"
-ACCOUNT_DELETION_OPEN_KEY = "solar_account_deletion_open"
 INVALID_RECOVERY_LINK = "This reset link is invalid, expired, or already used. Request a new one."
 INVALID_SIGNUP_LINK = "This confirmation link is invalid, expired, or already used. If you've already confirmed your email, sign in."
 RECOVERY_LOADER = "Forgot password"
@@ -61,7 +58,6 @@ class AuthSession:
     refresh_token: str
     expires_at: int
     pending_email: str | None = None
-    user_id: str | None = None
 
 
 @dataclass(repr=False)
@@ -110,14 +106,6 @@ def _forget_browser_session(auth, handle):
         if entry is not None and entry.project_url == auth.project_url:
             return _browser_sessions.pop(handle)
     return None
-
-
-def _forget_account_sessions(auth, user_id):
-    with _browser_sessions_lock:
-        handles = [handle for handle, entry in _browser_sessions.items()
-                   if entry.project_url == auth.project_url and entry.session.user_id == user_id]
-        for handle in handles:
-            del _browser_sessions[handle]
 
 
 def _clear_sign_in(auth, handle):
@@ -189,7 +177,7 @@ def _session_from_data(data):
             raise ValueError
     except (KeyError, TypeError, ValueError):
         raise AuthError("The authentication service returned an invalid session. Please try again.") from None
-    return AuthSession(email, access_token, refresh_token, expires_at, pending_email, data["user"].get("id"))
+    return AuthSession(email, access_token, refresh_token, expires_at, pending_email)
 
 
 def _pkce_verifier(state, purpose):
@@ -200,38 +188,27 @@ def _pkce_verifier(state, purpose):
 
 
 class SupabaseAuth:
-    def __init__(self, url, key, *, redirect_url, recovery_codes_enabled=False, server_key=None):
+    def __init__(self, url, key, *, redirect_url, recovery_codes_enabled=False):
         self.project_url = url
         self.endpoint = f"{url.rstrip('/')}/auth/v1"
         self.key = key
         self.redirect_url = redirect_url
         self.recovery_codes_enabled = recovery_codes_enabled
-        self._admin_headers = None
-        if isinstance(server_key, str) and server_key.strip():
-            with suppress(StoreError):
-                self._admin_headers = server_key_headers(server_key.strip())
 
-    @property
-    def account_deletion_enabled(self):
-        return self._admin_headers is not None
-
-    def _request(self, send, path, *, params=None, payload=None, access_token=None, timeout=(5, 15), admin=False):
+    def _request(self, send, path, *, params=None, payload=None, access_token=None, timeout=(5, 15)):
         headers = {"apikey": self.key}
         if access_token:
             headers["Authorization"] = f"Bearer {access_token}"
-        if admin:
-            headers = self._admin_headers
-        operation = "admin/users" if admin else path
         try:
             return send(
                 f"{self.endpoint}/{path}", headers=headers, params=params, json=payload,
                 timeout=timeout, allow_redirects=False,
             )
         except requests.ReadTimeout:
-            logger.warning("Supabase Auth %s timed out waiting for a response", operation)
+            logger.warning("Supabase Auth %s timed out waiting for a response", path)
             raise AuthReadTimeout("The authentication service took too long to respond. Please try again.") from None
         except requests.RequestException as error:
-            logger.warning("Supabase Auth %s request failed (%s)", operation, type(error).__name__)
+            logger.warning("Supabase Auth %s request failed (%s)", path, type(error).__name__)
             raise AuthError("Could not reach the authentication service. Please try again.") from None
 
     def _session(self, grant_type, payload):
@@ -390,41 +367,6 @@ class SupabaseAuth:
         # Supabase keeps the session that made the update and revokes the others.
         return verified
 
-    def delete_account(self, session, password):
-        if not self.account_deletion_enabled:
-            raise AuthError("Account deletion is temporarily unavailable.")
-        response = self._request(requests.get, "user", access_token=session.access_token)
-        if response.status_code in (401, 403):
-            raise AuthSessionExpired
-        if response.status_code != 200:
-            raise AuthError("Could not verify your account. Please try again.")
-        user = _auth_response_data(response)
-        email, _ = _account_emails(user)
-        try:
-            user_id = str(UUID(user["id"]))
-        except (AttributeError, KeyError, TypeError, ValueError):
-            raise AuthError("Could not verify your account. Please try again.") from None
-
-        verified = self.sign_in(email, password)
-        with suppress(AuthError):
-            self.sign_out(verified)
-        if verified.user_id != user_id:
-            raise AuthError("Could not verify your account. Please sign in again before retrying.")
-
-        path = f"admin/users/{user_id}"
-        payload = {"should_soft_delete": False}
-        try:
-            response = self._request(requests.delete, path, payload=payload, admin=True)
-        except AuthReadTimeout:
-            # Retry the same verified ID in case the first request already committed.
-            response = self._request(requests.delete, path, payload=payload, admin=True)
-        if response.status_code in (200, 204) or (
-            response.status_code == 404 and response.headers.get("x-sb-error-code") == "user_not_found"
-        ):
-            return user_id
-        logger.warning("Supabase account deletion returned HTTP %d", response.status_code)
-        raise AuthError("Could not delete your account. Please try again.")
-
     def reset_password(self, recovery, new_password):
         self._update_password(recovery, new_password)
         with suppress(AuthError):
@@ -461,16 +403,12 @@ class SupabaseAuth:
 
 def configured_auth():
     try:
-        try:
-            settings = st.secrets.get("supabase", {})
-        except StreamlitSecretNotFoundError:
-            settings = {}
-        if not settings and SECRETS_PATH.exists():
+        settings = {}
+        if SECRETS_PATH.exists():
             with SECRETS_PATH.open("rb") as file:
                 settings = tomllib.load(file).get("supabase", {})
         url = os.environ.get("SUPABASE_URL", settings.get("url", "")).strip()
         key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", settings.get("publishable_key", "")).strip()
-        server_key = os.environ.get("SUPABASE_SECRET_KEY", "").strip() or settings.get("secret_key")
         redirect_url = os.environ.get(
             "SUPABASE_AUTH_REDIRECT_URL",
             settings.get("auth_redirect_url", f"http://localhost:{st.get_option('server.port')}"),
@@ -491,7 +429,6 @@ def configured_auth():
     return SupabaseAuth(
         url, key, redirect_url=redirect_url,
         recovery_codes_enabled=settings.get("password_recovery_codes_enabled") is True,
-        server_key=server_key,
     )
 
 
@@ -748,8 +685,6 @@ def require_sign_in():
             st.warning(signup_notice)
         if st.session_state.pop("solar_password_reset_complete", False):
             st.success("Password reset. Sign in with your new password.")
-        if st.session_state.pop("solar_account_deleted", False):
-            st.success("Your SolarCast account and saved history were deleted.")
         if recovery is not None:
             _render_password_reset(auth, recovery, handle)
         elif requesting_reset:
@@ -829,22 +764,6 @@ def render_profile(auth, session):
         session = _render_email_settings(auth, session)
         render_sign_out(auth, session, button_key="solar_profile_sign_out")
 
-    _render_password_settings(auth, session)
-
-    with st.container(border=True, width=440):
-        enabled = auth.account_deletion_enabled
-        if st.button(
-            "Delete account", key="solar_open_account_deletion", icon=":material/delete_forever:",
-            width="stretch", disabled=not enabled,
-        ):
-            st.session_state[ACCOUNT_DELETION_OPEN_KEY] = True
-        if enabled and st.session_state.get(ACCOUNT_DELETION_OPEN_KEY):
-            _render_account_deletion(auth, session)
-        if not enabled:
-            st.caption("Account deletion is temporarily unavailable.")
-
-
-def _render_password_settings(auth, session):
     with st.container(border=True, width=440):
         st.subheader("Change password")
         with st.form("solar_change_password", clear_on_submit=True, border=False):
@@ -868,45 +787,3 @@ def _render_password_settings(auth, session):
                 st.error(str(error))
             else:
                 st.success("Password updated. Use your new password the next time you sign in.")
-
-
-def _close_account_deletion():
-    st.session_state.pop(ACCOUNT_DELETION_OPEN_KEY, None)
-
-
-@st.dialog("Delete account", on_dismiss=_close_account_deletion)
-def _render_account_deletion(auth, session):
-    st.text(session.email)
-    st.warning("This permanently deletes your SolarCast account and its saved prediction and forecast history.")
-    with st.form("solar_delete_account", clear_on_submit=True, enter_to_submit=False, border=False):
-        password = st.text_input(
-            "Current password", key="solar_delete_password", type="password", autocomplete="current-password",
-        )
-        confirmed = st.checkbox("I understand that this action is permanent.", key="solar_confirm_account_deletion")
-        submitted = st.form_submit_button("Permanently delete account", key="solar_submit_account_deletion", type="primary")
-    if st.button("Cancel", key="solar_cancel_account_deletion"):
-        _close_account_deletion()
-        st.rerun()
-    if not submitted:
-        return
-    if not password or not confirmed:
-        st.error("Enter your current password and confirm the permanent deletion.")
-        return
-
-    handle = st.session_state.get(BROWSER_HANDLE_KEY)
-    try:
-        with st.spinner("Deleting your account…"):
-            user_id = auth.delete_account(session, password)
-    except AuthSessionExpired:
-        _clear_sign_in(auth, handle)
-        st.session_state.solar_auth_session_ended = True
-        st.rerun()
-    except AuthError as error:
-        st.error(str(error))
-        return
-
-    _forget_account_sessions(auth, user_id)
-    _clear_sign_in(auth, handle)
-    st.session_state.solar_account_deleted = True
-    st.rerun()
-    
