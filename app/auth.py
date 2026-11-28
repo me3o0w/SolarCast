@@ -17,6 +17,7 @@ from uuid import UUID
 
 import requests
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 import loading as loading_ui
 import styles
@@ -460,13 +461,16 @@ class SupabaseAuth:
 
 def configured_auth():
     try:
-        settings = {}
-        if SECRETS_PATH.exists():
+        try:
+            settings = st.secrets.get("supabase", {})
+        except StreamlitSecretNotFoundError:
+            settings = {}
+        if not settings and SECRETS_PATH.exists():
             with SECRETS_PATH.open("rb") as file:
                 settings = tomllib.load(file).get("supabase", {})
         url = os.environ.get("SUPABASE_URL", settings.get("url", "")).strip()
         key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", settings.get("publishable_key", "")).strip()
-        server_key = os.environ.get("SUPABASE_SECRET_KEY", settings.get("secret_key"))
+        server_key = os.environ.get("SUPABASE_SECRET_KEY", "").strip() or settings.get("secret_key")
         redirect_url = os.environ.get(
             "SUPABASE_AUTH_REDIRECT_URL",
             settings.get("auth_redirect_url", f"http://localhost:{st.get_option('server.port')}"),

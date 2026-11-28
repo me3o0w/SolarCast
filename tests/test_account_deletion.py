@@ -27,6 +27,24 @@ class AccountDeletionTests(unittest.TestCase):
             "owner@example.com", "owner-access", "owner-refresh", int(auth.time()) + 3600, user_id=USER_ID,
         )
 
+    def test_managed_streamlit_secrets_enable_deletion_without_a_local_file(self):
+        managed = {
+            "supabase": {
+                "url": PROJECT,
+                "publishable_key": "sb_publishable_test",
+                "secret_key": "sb_secret_test",
+            },
+        }
+        with (
+            patch.object(auth.st, "secrets", managed),
+            patch.object(auth, "SECRETS_PATH", Mock(exists=Mock(return_value=False))),
+            patch.object(auth, "os", Mock(environ={"SUPABASE_SECRET_KEY": ""})),
+        ):
+            configured = auth.configured_auth()
+
+        self.assertEqual(configured.project_url, PROJECT)
+        self.assertTrue(configured.account_deletion_enabled)
+
     def test_hard_deletes_only_the_verified_user_and_retries_the_same_id(self):
         user = {"id": USER_ID, "email": self.session.email}
         password_response = Mock(status_code=200, json=Mock(return_value={
