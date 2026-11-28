@@ -905,3 +905,4 @@ def _render_account_deletion(auth, session):
     _clear_sign_in(auth, handle)
     st.session_state.solar_account_deleted = True
     st.rerun()
+    
